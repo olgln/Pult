@@ -1,4 +1,4 @@
-/* Global base styles: box model, full-window body, default type, focus ring, resets for buttons and lists. */
+/* Global base styles: box model, full-window body, default type, focus ring, resets for buttons, inputs and lists, shared utility classes. */
 :root {
   color-scheme: dark;
   font: var(--text-md) / var(--leading) var(--font-ui);
@@ -33,6 +33,16 @@ input {
   color: inherit;
 }
 
+/* Text fields are the only selectable text outside the terminal. */
+input {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+input::placeholder {
+  color: var(--color-muted);
+}
+
 button {
   margin: 0;
   padding: 0;
@@ -63,6 +73,13 @@ p {
 /* Times and counts line up in columns; titles keep proportional figures. */
 .numeric {
   font-variant-numeric: tabular-nums;
+}
+
+/* One line, cut with an ellipsis. */
+.ellipsis {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .visually-hidden {

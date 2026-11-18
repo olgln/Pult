@@ -1,0 +1,33 @@
+/* Form controls shared by the parts of a dialog: the field label and the text buttons (secondary and primary). */
+.field-label {
+  display: block;
+  margin-bottom: var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+
+.button {
+  padding: 5px 12px;
+  border-radius: var(--radius-button);
+  font-size: var(--text-sm);
+}
+
+.button-secondary {
+  background: var(--color-panel);
+}
+
+.button-secondary:hover {
+  background: var(--color-line);
+}
+
+.button-primary {
+  background: var(--color-cobalt);
+  color: var(--color-graphite);
+  font-weight: var(--weight-semibold);
+}
+
+.button-primary:disabled {
+  background: var(--color-panel);
+  color: var(--color-muted);
+  font-weight: inherit;
+}

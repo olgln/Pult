@@ -1,6 +1,6 @@
 // Test helpers: a synthetic Session with sensible defaults, and a fake `watch_sessions` subscription.
 import { vi } from "vitest";
-import type { Session } from "../lib/sessions/session";
+import type { Session } from "../lib/sessions/model/session";
 
 /** A fixed "now" for tests: 2026-01-01 12:00:00 UTC. */
 export const NOW = Date.UTC(2026, 0, 1, 12, 0, 0);

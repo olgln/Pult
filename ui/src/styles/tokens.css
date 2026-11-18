@@ -75,6 +75,7 @@
   --radius-row: 7px;
   --radius-card: 8px;
   --focus-ring: 2px solid var(--color-cobalt);
+  --selected-edge: inset 2px 0 0 var(--color-cobalt); /* left edge of a selected row */
 
   /* Motion */
   --spin-period: 2.4s; /* one turn of the working arc */

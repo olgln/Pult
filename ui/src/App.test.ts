@@ -2,21 +2,18 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App.svelte";
-import { appVersion } from "./lib/api";
-import { watchSessions } from "./lib/sessions/backend";
-import { newSession } from "./lib/sessions/new";
-import { openSession, type Opened } from "./lib/sessions/open";
+import { appVersion } from "./lib/backend/app";
+import { newSession, openSession, watchSessions, type Opened } from "./lib/backend/sessions";
 import { NOW, fakeWatch, makeSession, stoppedSession } from "./testing/session";
 import type { fakeDeps } from "./testing/terminal";
 
-vi.mock("./lib/api", () => ({ appVersion: vi.fn() }));
-vi.mock("./lib/sessions/backend", () => ({ watchSessions: vi.fn() }));
-vi.mock("./lib/sessions/open", () => ({ openSession: vi.fn() }));
-vi.mock("./lib/sessions/new", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./lib/sessions/new")>()),
+vi.mock("./lib/backend/app", () => ({ appVersion: vi.fn() }));
+vi.mock("./lib/backend/sessions", () => ({
+  watchSessions: vi.fn(),
+  openSession: vi.fn(),
   newSession: vi.fn(),
 }));
-vi.mock("./lib/folder", () => ({ pickFolder: vi.fn() }));
+vi.mock("./lib/backend/folder", () => ({ pickFolder: vi.fn() }));
 // jsdom cannot run xterm.js: the terminal pane gets fakes, reachable from the tests.
 const terminals = vi.hoisted(() => ({ fake: null as ReturnType<typeof fakeDeps> | null }));
 vi.mock("./lib/terminal/defaults", async () => {

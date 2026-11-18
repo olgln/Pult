@@ -1,14 +1,18 @@
-<!-- The terminal area of a session that cannot be opened in this window: says why. -->
+<!-- The terminal area while no terminal is shown for the selected session: opening, why not, a failure, or an "Open session" offer. -->
 <script lang="ts">
-  import { placeNote, type Session } from "../lib/sessions/session";
+  import type { PaneNote } from "../lib/sessions/pane";
 
-  let { session }: { session: Session } = $props();
-
-  const note = $derived(placeNote(session) ?? "This session cannot be shown here.");
+  let { note, onaction }: { note: PaneNote; onaction: () => void } = $props();
 </script>
 
 <section class="screen" aria-label="Terminal">
-  <p class="note">{note}</p>
+  <div class="note" class:warn={note.tone === "warn"} role={note.role ?? undefined}>
+    <p>{note.text}</p>
+    {#if note.detail}<p class="detail">{note.detail}</p>{/if}
+  </div>
+  {#if note.action}
+    <button type="button" onclick={onaction}>{note.action}</button>
+  {/if}
 </section>
 
 <style>
@@ -19,9 +23,23 @@
     overflow: hidden;
     background: var(--color-screen);
     font: var(--text-md) / var(--leading-mono) var(--font-mono);
+    color: var(--color-muted);
   }
 
-  .note {
+  .warn {
     color: var(--color-amber);
+  }
+
+  .detail {
+    font-size: var(--text-sm);
+  }
+
+  button {
+    margin-top: var(--space-3);
+    padding: 5px 10px;
+    border-radius: var(--radius-button);
+    background: var(--color-panel);
+    color: var(--color-text);
+    font: var(--text-sm) var(--font-ui);
   }
 </style>

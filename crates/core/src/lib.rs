@@ -3,10 +3,11 @@
 //! The app and the `pult` CLI both call into this crate, so they always give the same
 //! answer about a session.
 
-pub mod dev;
 pub mod index;
+pub mod launcher;
 pub mod log;
 pub mod model;
+pub mod open;
 pub mod registry;
 pub mod resolve;
 pub mod snapshot;

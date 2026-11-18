@@ -34,6 +34,11 @@ export class SessionList {
     this.selectedId = id;
   }
 
+  /** Selects nothing; later lists keep it so. */
+  deselect(): void {
+    this.selectedId = null;
+  }
+
   private update(sessions: Session[]): void {
     this.selectedId = nextSelection(this.selectedId, sessions, this.state === "loading");
     this.sessions = sessions;

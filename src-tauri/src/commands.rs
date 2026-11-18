@@ -5,7 +5,13 @@
 //! an `ArrayBuffer` in the UI): no JSON or base64 encoding, and Tauri passes payloads of
 //! 1 KiB and more through its binary fetch path. The end of the output is one JSON message,
 //! `{"exit":true}`.
+//!
+//! `session_open` and `session_new` answer with `pult_core::launcher::Opened` as JSON,
+//! tagged by `result` (`attach`, `elsewhere`, `unknown`); `Err` only for internal failures.
 
+use std::path::Path;
+
+use pult_core::launcher::{Launcher, Opened};
 use pult_core::log::log;
 use tauri::State;
 use tauri::ipc::{Channel, InvokeResponseBody};
@@ -22,6 +28,8 @@ pub fn handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + 
 {
     tauri::generate_handler![
         app_version,
+        session_open,
+        session_new,
         terminal_open,
         terminal_write,
         terminal_resize,
@@ -51,34 +59,77 @@ fn channel_sink(channel: Channel<InvokeResponseBody>) -> impl FnMut(PtyEvent) + 
     }
 }
 
-/// Opens a terminal on the session the pane shows and returns its id.
+/// One log line's worth of an open result.
+fn describe(opened: &Opened) -> String {
+    match opened {
+        Opened::Attach {
+            tmux_session,
+            started,
+        } => format!("attach to {tmux_session} (started: {started})"),
+        Opened::Elsewhere { message } => format!("elsewhere: {message}"),
+        Opened::Unknown { message } => format!("unknown: {message}"),
+    }
+}
+
+/// Logs the result and, after a start, refreshes the list so the sidebar shows it soon.
+fn settle(feed: &SessionFeed, what: &str, opened: Opened) -> Result<Opened, String> {
+    log(format!("{what}: {}", describe(&opened)));
+    if matches!(opened, Opened::Attach { started: true, .. }) {
+        feed.refresh();
+    }
+    Ok(opened)
+}
+
+/// Click on a session row: attaches to the tmux session that runs it, or resumes it in a
+/// new owned tmux session when nothing runs it. Never starts a second copy.
+#[tauri::command(async)]
+pub fn session_open(
+    feed: State<'_, SessionFeed>,
+    launcher: State<'_, Launcher>,
+    id: String,
+) -> Result<Opened, String> {
+    let opened = feed.open(&launcher, &id);
+    settle(&feed, &format!("session {id}"), opened)
+}
+
+/// "New session": a new conversation in folder `cwd`, with extra `claude` flags.
+#[tauri::command(async)]
+pub fn session_new(
+    feed: State<'_, SessionFeed>,
+    launcher: State<'_, Launcher>,
+    cwd: String,
+    extra: Vec<String>,
+) -> Result<Opened, String> {
+    let opened = launcher.new_session(Path::new(&cwd), &extra);
+    settle(&feed, "new session", opened)
+}
+
+/// Opens a terminal attached to the existing tmux session `tmux_session` and returns its
+/// id. Several terminals may be open at once.
 #[tauri::command(async)]
 pub fn terminal_open(
     attach: State<'_, Attach>,
     terminals: State<'_, Terminals>,
+    tmux_session: String,
     cols: u16,
     rows: u16,
     on_data: Channel<InvokeResponseBody>,
 ) -> Result<u32, String> {
     let size = TermSize::new(cols, rows).map_err(|e| e.to_string())?;
-    let opened = attach
-        .spawn_spec()
-        .map_err(|e| e.to_string())
-        .and_then(|spec| {
-            let id = terminals
-                .open(&spec, size, channel_sink(on_data))
-                .map_err(|e| e.to_string())?;
-            Ok((id, spec.argv.last().cloned().unwrap_or_default()))
-        });
+    let opened = attach.spawn_spec(&tmux_session).and_then(|spec| {
+        terminals
+            .open(&spec, size, channel_sink(on_data))
+            .map_err(|e| e.to_string())
+    });
     match opened {
-        Ok((id, target)) => {
+        Ok(id) => {
             log(format!(
-                "terminal {id}: attached to {target} at {cols}x{rows}"
+                "terminal {id}: attached to {tmux_session} at {cols}x{rows}"
             ));
             Ok(id)
         }
         Err(e) => {
-            log(format!("terminal: open failed: {e}"));
+            log(format!("terminal: open of {tmux_session:?} failed: {e}"));
             Err(e)
         }
     }
@@ -135,48 +186,14 @@ pub fn watch_sessions(feed: State<'_, SessionFeed>, on_change: Channel<Vec<Sessi
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pult_core::dev::DEV_SESSION;
+    use crate::test_support::{exited, output, recording_channel};
     use pult_core::testing::PrivateServer;
-    use std::sync::{Arc, Mutex};
     use std::time::Duration;
     use tauri::Manager;
 
     #[test]
     fn app_version_comes_from_core() {
         assert_eq!(app_version(), pult_core::version());
-    }
-
-    type Messages = Arc<Mutex<Vec<InvokeResponseBody>>>;
-
-    fn recording_channel() -> (Channel<InvokeResponseBody>, Messages) {
-        let messages: Messages = Arc::default();
-        let sink = messages.clone();
-        let channel = Channel::new(move |body| {
-            sink.lock().unwrap().push(body);
-            Ok(())
-        });
-        (channel, messages)
-    }
-
-    fn output(messages: &Messages) -> String {
-        let bytes: Vec<u8> = messages
-            .lock()
-            .unwrap()
-            .iter()
-            .filter_map(|m| match m {
-                InvokeResponseBody::Raw(b) => Some(b.clone()),
-                InvokeResponseBody::Json(_) => None,
-            })
-            .flatten()
-            .collect();
-        String::from_utf8_lossy(&bytes).into_owned()
-    }
-
-    fn exited(messages: &Messages) -> bool {
-        matches!(
-            messages.lock().unwrap().last(),
-            Some(InvokeResponseBody::Json(j)) if j == EXIT_MESSAGE
-        )
     }
 
     fn app_with(attach: Attach) -> tauri::App<tauri::test::MockRuntime> {
@@ -203,9 +220,10 @@ mod tests {
             tmux: server.tmux().clone(),
             home: server.dir().to_path_buf(),
         });
+        server.query(&["new-session", "-d", "-s", "work", "/bin/sh"]);
         let (channel, messages) = recording_channel();
-        let id = terminal_open(app.state(), app.state(), 90, 25, channel).unwrap();
-        let target = format!("={DEV_SESSION}:");
+        let id = terminal_open(app.state(), app.state(), "work".into(), 90, 25, channel).unwrap();
+        let target = "=work:";
 
         let clients = || server.query(&["list-clients", "-F", "#{client_width}x#{client_height}"]);
         assert!(server.wait_until(Duration::from_secs(5), || clients() == "90x25"));
@@ -213,7 +231,7 @@ mod tests {
         terminal_write(app.state(), id, "echo cmd-$((40+2))\r".into()).unwrap();
         assert!(server.wait_until(Duration::from_secs(5), || {
             server
-                .query(&["capture-pane", "-p", "-t", &target])
+                .query(&["capture-pane", "-p", "-t", target])
                 .contains("cmd-42")
         }));
         assert!(server.wait_until(Duration::from_secs(5), || {
@@ -237,7 +255,7 @@ mod tests {
         assert!(
             server
                 .tmux()
-                .has_session(&pult_core::tmux::SessionName::new(DEV_SESSION).unwrap())
+                .has_session(&pult_core::tmux::SessionName::new("work").unwrap())
                 .unwrap()
         );
         assert_eq!(
@@ -254,30 +272,49 @@ mod tests {
         });
         let (channel, _) = recording_channel();
         assert_eq!(
-            terminal_open(app.state(), app.state(), 0, 0, channel),
+            terminal_open(app.state(), app.state(), "work".into(), 0, 0, channel),
             Err("invalid terminal size 0x0".to_string())
         );
         let (channel, _) = recording_channel();
-        let error = terminal_open(app.state(), app.state(), 80, 24, channel).unwrap_err();
+        let error =
+            terminal_open(app.state(), app.state(), "work".into(), 80, 24, channel).unwrap_err();
         assert!(error.starts_with("could not run tmux"), "{error}");
     }
 
     #[test]
     fn terminal_open_reports_spawn_errors() {
-        // has-session and new-session "succeed" (`true`), but `true` as an attach client is
-        // spawned fine and exits at once: the stream ends with the exit message.
+        // has-session "succeeds" (`true`), and `true` as an attach client is spawned fine
+        // and exits at once: the stream ends with the exit message.
         let app = app_with(Attach {
             tmux: pult_core::tmux::Tmux::new("/usr/bin/true"),
             home: "/".into(),
         });
         let (channel, messages) = recording_channel();
-        let id = terminal_open(app.state(), app.state(), 80, 24, channel).unwrap();
+        let id = terminal_open(app.state(), app.state(), "work".into(), 80, 24, channel).unwrap();
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
         while !exited(&messages) && std::time::Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(10));
         }
         assert!(exited(&messages));
         terminal_close(app.state(), id);
+    }
+
+    #[test]
+    fn results_are_described_for_the_log() {
+        let name = pult_core::tmux::SessionName::new("pult-2").unwrap();
+        let attach = Opened::Attach {
+            tmux_session: name,
+            started: true,
+        };
+        assert_eq!(describe(&attach), "attach to pult-2 (started: true)");
+        let message = "m".to_string();
+        assert_eq!(
+            describe(&Opened::Elsewhere {
+                message: message.clone()
+            }),
+            "elsewhere: m"
+        );
+        assert_eq!(describe(&Opened::Unknown { message }), "unknown: m");
     }
 
     #[test]

@@ -1,4 +1,4 @@
-// Tests for mounting the terminal with fake xterm.js and backend: open, stream, type, resize, links, keys, detach, teardown.
+// Tests for mounting the terminal with fake xterm.js and backend: open, stream, type, resize, links, keys, show, detach, teardown.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RESIZE_DEBOUNCE_MS, errorText, mountTerminal } from "./mount";
 import { fakeConnection, fakeDeps } from "../../testing/terminal";
@@ -7,14 +7,17 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+/** A synthetic tmux session name. */
+const TMUX = "pult-sample";
+
 /** Lets pending promise callbacks run. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 function setup() {
   const fake = fakeDeps();
   const host = document.createElement("div");
-  const dispose = mountTerminal(host, fake.deps(() => {}));
-  return { fake, host, dispose };
+  const mounted = mountTerminal(host, TMUX, fake.deps(() => {}));
+  return { fake, host, mounted, dispose: mounted.dispose };
 }
 
 describe("mountTerminal", () => {
@@ -29,7 +32,7 @@ describe("mountTerminal", () => {
     expect(term.options.linkHandler?.allowNonHttpProtocols).toBe(false);
     expect(term.addons).toHaveLength(3); // fit, links, webgl
     expect(fake.fits[0]!.fit).toHaveBeenCalledOnce();
-    expect(fake.open).toHaveBeenCalledWith(80, 24, expect.anything());
+    expect(fake.open).toHaveBeenCalledWith(TMUX, 80, 24, expect.anything());
     expect(fake.states).toEqual([{ kind: "ready", renderer: "webgl" }]);
     expect(term.focused).toBe(true);
   });
@@ -48,7 +51,7 @@ describe("mountTerminal", () => {
     const fake = fakeDeps();
     const pending = Promise.withResolvers<ReturnType<typeof fakeConnection>>();
     fake.open.mockReturnValue(pending.promise);
-    mountTerminal(document.createElement("div"), fake.deps(() => {}));
+    mountTerminal(document.createElement("div"), TMUX, fake.deps(() => {}));
     await settle();
     fake.terms[0]!.input("early");
     fake.terms[0]!.resize(80, 30);
@@ -63,7 +66,7 @@ describe("mountTerminal", () => {
     const fake = fakeDeps();
     const pending = Promise.withResolvers<ReturnType<typeof fakeConnection>>();
     fake.open.mockReturnValue(pending.promise);
-    mountTerminal(document.createElement("div"), fake.deps(() => {}));
+    mountTerminal(document.createElement("div"), TMUX, fake.deps(() => {}));
     await settle();
     fake.terms[0]!.resize(100, 24);
     pending.resolve(fake.connection);
@@ -117,7 +120,7 @@ describe("mountTerminal", () => {
   it("falls back to the DOM renderer", async () => {
     const fake = fakeDeps();
     fake.webglFails = true;
-    mountTerminal(document.createElement("div"), fake.deps(() => {}));
+    mountTerminal(document.createElement("div"), TMUX, fake.deps(() => {}));
     await settle();
     expect(fake.states).toEqual([{ kind: "ready", renderer: "dom" }]);
   });
@@ -125,7 +128,7 @@ describe("mountTerminal", () => {
   it("goes on when the fonts fail to load", async () => {
     const fake = fakeDeps();
     fake.fontsReady.mockRejectedValue(new Error("font"));
-    mountTerminal(document.createElement("div"), fake.deps(() => {}));
+    mountTerminal(document.createElement("div"), TMUX, fake.deps(() => {}));
     await settle();
     expect(fake.terms).toHaveLength(1);
   });
@@ -133,7 +136,7 @@ describe("mountTerminal", () => {
   it("reports an open failure", async () => {
     const fake = fakeDeps();
     fake.open.mockRejectedValue("could not run tmux: not found");
-    mountTerminal(document.createElement("div"), fake.deps(() => {}));
+    mountTerminal(document.createElement("div"), TMUX, fake.deps(() => {}));
     await settle();
     expect(fake.states).toEqual([{ kind: "failed", message: "could not run tmux: not found" }]);
   });
@@ -150,13 +153,28 @@ describe("mountTerminal", () => {
     const fake = fakeDeps();
     const pending = Promise.withResolvers<ReturnType<typeof fakeConnection>>();
     fake.open.mockReturnValue(pending.promise);
-    mountTerminal(document.createElement("div"), fake.deps(() => {}));
+    mountTerminal(document.createElement("div"), TMUX, fake.deps(() => {}));
     await settle();
     fake.handlers[0]!.onExit();
     pending.resolve(fake.connection);
     await settle();
     expect(fake.connection.close).toHaveBeenCalledOnce();
     expect(fake.states).toEqual([{ kind: "detached" }]);
+  });
+
+  it("refits and takes focus when shown again, once xterm.js is open", async () => {
+    const { fake, mounted } = setup();
+    mounted.show(); // still loading the fonts: nothing to show yet
+    await settle();
+    const term = fake.terms[0]!;
+    term.focused = false;
+    mounted.show();
+    expect(fake.fits[0]!.fit).toHaveBeenCalledTimes(2);
+    expect(term.focused).toBe(true);
+    mounted.dispose();
+    term.focused = false;
+    mounted.show();
+    expect(term.focused).toBe(false);
   });
 
   it("tears down: stops observing, detaches and disposes", async () => {
@@ -186,7 +204,7 @@ describe("mountTerminal", () => {
     const fake = fakeDeps();
     const pending = Promise.withResolvers<ReturnType<typeof fakeConnection>>();
     fake.open.mockReturnValue(pending.promise);
-    const dispose = mountTerminal(document.createElement("div"), fake.deps(() => {}));
+    const { dispose } = mountTerminal(document.createElement("div"), TMUX, fake.deps(() => {}));
     await settle();
     dispose();
     pending.resolve(fake.connection);
@@ -197,7 +215,7 @@ describe("mountTerminal", () => {
     const failing = fakeDeps();
     const refused = Promise.withResolvers<ReturnType<typeof fakeConnection>>();
     failing.open.mockReturnValue(refused.promise);
-    const disposeFailing = mountTerminal(document.createElement("div"), failing.deps(() => {}));
+    const { dispose: disposeFailing } = mountTerminal(document.createElement("div"), TMUX, failing.deps(() => {}));
     await settle();
     disposeFailing();
     refused.reject("late failure");

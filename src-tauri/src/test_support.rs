@@ -8,8 +8,11 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use pult_core::model::Session;
+use pult_core::registry::{ProcessStart, ProcessTable, SystemProcesses};
 use pult_core::snapshot::Paths;
+use tauri::ipc::{Channel, InvokeResponseBody};
 
+use crate::commands::EXIT_MESSAGE;
 use crate::pty::PtyEvent;
 use crate::sessions::Subscriber;
 
@@ -28,6 +31,9 @@ static HOMES: AtomicUsize = AtomicUsize::new(0);
 
 /// The synthetic fixtures of `pult-core`.
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../crates/core/tests/fixtures");
+
+/// The folder the `basic` fixture transcript names; replaced by a real one per test.
+const FIXTURE_CWD: &str = "/home/dev/acme-api";
 
 /// The project folder the fixture transcripts are copied into.
 pub const PROJECT: &str = "-tmp-example-project";
@@ -77,6 +83,74 @@ impl TempHome {
             r#"{{"pid":{pid},"sessionId":"{id}","cwd":"/tmp/example-project","kind":"interactive","status":"idle"}}"#
         );
         fs::write(self.paths().registry_dir.join(format!("{pid}.json")), entry).unwrap();
+    }
+
+    /// A history file for conversation `id` (the `basic` fixture) whose folder is `cwd`.
+    pub fn add_history(&self, id: &str, cwd: &Path) {
+        let from = Path::new(FIXTURES).join("transcripts/basic.jsonl");
+        let text = fs::read_to_string(from).unwrap();
+        let text = text.replace(FIXTURE_CWD, cwd.to_str().unwrap());
+        let project = self.paths().projects_dir.join(PROJECT);
+        fs::create_dir_all(&project).unwrap();
+        fs::write(project.join(format!("{id}.jsonl")), text).unwrap();
+    }
+
+    /// A registry entry saying this test process (really alive, with its real start time)
+    /// runs conversation `id` in a plain terminal, outside tmux.
+    pub fn add_entry_outside_tmux(&self, id: &str) {
+        let pid = std::process::id();
+        let out = std::process::Command::new("/bin/ps")
+            .env("TZ", "UTC")
+            .env("LC_ALL", "C")
+            .args(["-o", "lstart=", "-p", &pid.to_string()])
+            .output()
+            .unwrap();
+        let start = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        let entry = serde_json::json!({
+            "pid": pid, "sessionId": id, "procStart": start, "cwd": "/tmp/example-project",
+            "kind": "interactive", "status": "idle",
+        });
+        let dir = self.paths().registry_dir;
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join(format!("{pid}.json")), entry.to_string()).unwrap();
+    }
+
+    /// A harmless stand-in for `claude`: it records its pid in `stand-in-runs/`, prints
+    /// `stand-in <args>`, then echoes its input (`cat`) until the tmux server is killed.
+    pub fn stand_in_claude(&self) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let runs = self.dir.join("stand-in-runs");
+        fs::create_dir_all(&runs).unwrap();
+        let script = format!(
+            "#!/bin/sh\necho $$ > '{runs}'/$$\necho \"stand-in $*\"\nexec /bin/cat\n",
+            runs = runs.display()
+        );
+        let program = self.dir.join("bin").join("claude");
+        fs::create_dir_all(program.parent().unwrap()).unwrap();
+        fs::write(&program, script).unwrap();
+        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+        program
+    }
+
+    /// The pids of every stand-in run so far.
+    pub fn stand_in_pids(&self) -> Vec<u32> {
+        let Ok(dir) = fs::read_dir(self.dir.join("stand-in-runs")) else {
+            return Vec::new();
+        };
+        dir.flatten()
+            .filter_map(|e| e.file_name().to_str()?.parse().ok())
+            .collect()
+    }
+
+    /// Waits up to 5 s until none of `pids` runs any more; true when all are gone.
+    pub fn all_gone(pids: &[u32]) -> bool {
+        let gone = || {
+            pids.iter()
+                .all(|&pid| SystemProcesses.start_time(pid) == ProcessStart::Missing)
+        };
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !gone() && wait_a_little(deadline) {}
+        gone()
     }
 
     /// Renames the `basic` conversation by appending a `custom-title` record.
@@ -184,4 +258,41 @@ impl Recorder {
         std::iter::repeat_with(|| what(self) || !wait_a_little(deadline)).any(|done| done)
             && what(self)
     }
+}
+
+/// Every message a terminal channel received.
+pub type Messages = Arc<Mutex<Vec<InvokeResponseBody>>>;
+
+/// A channel that records what it is sent, as the UI's `onData` would receive it.
+pub fn recording_channel() -> (Channel<InvokeResponseBody>, Messages) {
+    let messages: Messages = Arc::default();
+    let sink = messages.clone();
+    let channel = Channel::new(move |body| {
+        sink.lock().unwrap().push(body);
+        Ok(())
+    });
+    (channel, messages)
+}
+
+/// All raw output a channel received, as text.
+pub fn output(messages: &Messages) -> String {
+    let bytes: Vec<u8> = messages
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|m| match m {
+            InvokeResponseBody::Raw(b) => Some(b.clone()),
+            InvokeResponseBody::Json(_) => None,
+        })
+        .flatten()
+        .collect();
+    String::from_utf8_lossy(&bytes).into_owned()
+}
+
+/// Whether the last message was the exit message.
+pub fn exited(messages: &Messages) -> bool {
+    matches!(
+        messages.lock().unwrap().last(),
+        Some(InvokeResponseBody::Json(j)) if j == EXIT_MESSAGE
+    )
 }

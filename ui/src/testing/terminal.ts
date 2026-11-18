@@ -125,9 +125,9 @@ export function fakeDeps() {
           };
           return webgl;
         },
-        open: (cols, rows, h) => {
+        open: (tmuxSession, cols, rows, h) => {
           handlers.push(h);
-          return fake.open(cols, rows, h);
+          return fake.open(tmuxSession, cols, rows, h);
         },
         openLink: fake.openLink,
         observeResize: (_element, onResize) => {

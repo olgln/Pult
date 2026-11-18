@@ -39,7 +39,12 @@ export interface TerminalDeps {
   createFit(): FitLike;
   createLinks(activate: (event: MouseEvent, uri: string) => void): ITerminalAddon;
   createWebgl(): WebglLike;
-  open(cols: number, rows: number, handlers: TerminalHandlers): Promise<TerminalConnection>;
+  open(
+    tmuxSession: string,
+    cols: number,
+    rows: number,
+    handlers: TerminalHandlers,
+  ): Promise<TerminalConnection>;
   openLink(url: string): Promise<void>;
   /** Calls `onResize` when `element` changes size; returns the function that stops it. */
   observeResize(element: HTMLElement, onResize: () => void): () => void;
@@ -58,12 +63,25 @@ export function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** Starts the terminal in `host`; returns the function that detaches and disposes it. */
-export function mountTerminal(host: HTMLElement, deps: TerminalDeps): () => void {
+/** A mounted terminal: shown again after being hidden, or torn down. */
+export interface MountedTerminal {
+  /** Refits to the host (its size may have changed while hidden) and takes keyboard focus. */
+  show(): void;
+  /** Detaches the tmux client (the session keeps running) and disposes xterm.js. */
+  dispose(): void;
+}
+
+/** Starts a terminal in `host` attached to the tmux session `tmuxSession`. */
+export function mountTerminal(
+  host: HTMLElement,
+  tmuxSession: string,
+  deps: TerminalDeps,
+): MountedTerminal {
   let disposed = false;
   let exited = false;
   let connection: TerminalConnection | null = null;
   let term: XTerm | null = null;
+  let fitter: FitLike | null = null;
   let stopObserving = ignore;
 
   const onExit = () => {
@@ -85,6 +103,7 @@ export function mountTerminal(host: HTMLElement, deps: TerminalDeps): () => void
     });
     term = t;
     const fit = deps.createFit();
+    fitter = fit;
     t.loadAddon(fit);
     t.loadAddon(deps.createLinks(activate));
     t.attachCustomKeyEventHandler(keyHandler(t));
@@ -105,7 +124,7 @@ export function mountTerminal(host: HTMLElement, deps: TerminalDeps): () => void
     const { cols, rows } = t;
     let opened: TerminalConnection;
     try {
-      opened = await deps.open(cols, rows, {
+      opened = await deps.open(tmuxSession, cols, rows, {
         onData: (bytes) => {
           if (!disposed) t.write(bytes);
         },
@@ -127,10 +146,18 @@ export function mountTerminal(host: HTMLElement, deps: TerminalDeps): () => void
 
   void start();
 
-  return () => {
-    disposed = true;
-    stopObserving();
-    connection?.close().catch(ignore);
-    term?.dispose();
+  return {
+    show: () => {
+      // Nothing to show until the fonts are loaded and xterm.js is open.
+      if (!term || !fitter || disposed) return;
+      fitter.fit();
+      term.focus();
+    },
+    dispose: () => {
+      disposed = true;
+      stopObserving();
+      connection?.close().catch(ignore);
+      term?.dispose();
+    },
   };
 }

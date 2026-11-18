@@ -45,16 +45,19 @@ src-tauri/          the desktop app: window, plugins, invoke commands that call 
   src/*_tests.rs    config guards, IPC round trips, PTY + private tmux server tests
 src-tauri/icons/    app icons, generated from icon-source.svg with `tauri icon` (macOS sizes kept)
 ui/src/lib/         UI logic and types, pure and unit-tested: calls into Rust (api.ts), status
-                    and lamp mapping, grouping, search, time formatting
+                    and lamp mapping, grouping, search, time formatting, the folder picker,
+                    the dialog focus trap and list keys
 ui/src/lib/sessions/  the session list: the Session type and its tags and notes, the
                     `watch_sessions` subscription, the live list state, selection and the
-                    history limit
+                    history limit; opening the selected session (`session_open`) and the
+                    pane state; starting a new one (`session_new`): recent folders, launch
+                    options split into arguments, warnings
 ui/src/lib/terminal/  terminal logic: backend calls and output channel, xterm.js options
                     and theme from tokens, macOS keys, links, renderer choice, resize
-                    debouncing, mounting and teardown
+                    debouncing, mounting and teardown, the pool of attached terminals
 ui/src/components/  UI views (Svelte components): Sidebar, SessionGroup, SessionRow,
                     SessionTags, Lamp, SearchField, NewSession, Main, Header, Terminal,
-                    TerminalPlaceholder, EmptyState
+                    TerminalPlaceholder, EmptyState, NewSessionDialog
 ui/src/styles/      global CSS: tokens.css (all design tokens), fonts.css, base.css
 ui/src/testing/     helpers shared by UI tests (synthetic sessions, fake session watch, fake
                     xterm.js and terminal backend)

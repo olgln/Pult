@@ -26,11 +26,14 @@ fn main() {
     let home = std::env::home_dir().unwrap_or_else(|| "/".into());
     let tmux = pult_core::tmux::locate(path_var.as_deref()).map(pult_core::tmux::Tmux::new);
     let feed = sessions::SessionFeed::new(pult_core::snapshot::Paths::from_home(&home), tmux);
+    let attach = attach::Attach::new(path_var.as_deref(), Some(home));
+    let launcher = attach.launcher(path_var.as_deref());
     let mut watch = watch::spawn_for(feed.clone(), watch::Timing::DEFAULT);
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
-        .manage(attach::Attach::from_environment())
+        .manage(attach)
+        .manage(launcher)
         .manage(terminals::Terminals::default())
         .manage(feed)
         .invoke_handler(commands::handler())

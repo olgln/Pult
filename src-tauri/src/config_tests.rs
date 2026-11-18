@@ -65,6 +65,53 @@ fn dev_csp_allows_only_the_local_dev_server() {
     }
 }
 
+/// The source list of one directive, or `None` when the policy does not have it.
+fn directive(policy: &str, name: &str) -> Option<Vec<String>> {
+    policy.split(';').find_map(|d| {
+        let mut parts = d.split_whitespace();
+        (parts.next() == Some(name)).then(|| parts.map(str::to_string).collect())
+    })
+}
+
+/// Directives that `default-src` does not cover, or that must be closed completely.
+const CLOSED_DIRECTIVES: [&str; 3] = ["object-src", "base-uri", "form-action"];
+
+#[test]
+fn csp_closes_plugins_base_and_forms() {
+    for name in ["csp", "devCsp"] {
+        let policy = csp(name);
+        for closed in CLOSED_DIRECTIVES {
+            assert_eq!(
+                directive(&policy, closed),
+                Some(vec!["'none'".to_string()]),
+                "{name}: {closed}"
+            );
+        }
+    }
+}
+
+#[test]
+fn production_csp_allows_no_inline_code_or_styles() {
+    let policy = csp("csp");
+    assert!(!policy.contains("unsafe"), "{policy}");
+    assert_eq!(directive(&policy, "style-src"), None, "{policy}");
+    assert_eq!(directive(&policy, "script-src"), None, "{policy}");
+}
+
+#[test]
+fn directive_helper_finds_one_directive() {
+    let policy = "default-src 'self'; object-src 'none'";
+    assert_eq!(
+        directive(policy, "object-src"),
+        Some(vec!["'none'".to_string()])
+    );
+    assert_eq!(
+        directive(policy, "default-src"),
+        Some(vec!["'self'".to_string()])
+    );
+    assert_eq!(directive(policy, "img-src"), None);
+}
+
 #[test]
 fn csp_helpers_classify_sources() {
     assert_eq!(
@@ -102,7 +149,11 @@ fn is_allowed_url(token: &str) -> bool {
 fn no_remote_urls_in_config() {
     let mut all = Vec::new();
     strings(&config(), &mut all);
-    for token in all.iter().flat_map(|s| s.split_whitespace()) {
+    let tokens = all
+        .iter()
+        .flat_map(|s| s.split(|c: char| c.is_whitespace() || c == ';'))
+        .filter(|t| !t.is_empty());
+    for token in tokens {
         assert!(is_allowed_url(token), "remote URL in config: {token}");
     }
 }
@@ -127,6 +178,11 @@ fn window_matches_the_spec() {
     assert_eq!(w["height"], 780);
     assert_eq!(w["titleBarStyle"], "Overlay");
     assert_eq!(w["hiddenTitle"], true);
+    // The window buttons sit centred in the UI's 52 px title strip.
+    assert_eq!(
+        w["trafficLightPosition"],
+        serde_json::json!({ "x": 18, "y": 19 })
+    );
     assert_eq!(conf["bundle"]["targets"], serde_json::json!(["app"]));
 }
 
@@ -144,6 +200,7 @@ fn capabilities_are_minimal() {
         permissions,
         [
             "core:window:allow-start-dragging",
+            "core:window:allow-internal-toggle-maximize",
             "notification:default",
             "dialog:allow-open",
         ]

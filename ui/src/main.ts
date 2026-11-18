@@ -1,7 +1,9 @@
-// Entry point: mounts the app into #app.
+// Entry point: loads the global styles and mounts the app into #app.
 import { mount } from "svelte";
 import App from "./App.svelte";
-import "./app.css";
+import "./styles/tokens.css";
+import "./styles/fonts.css";
+import "./styles/base.css";
 
 const target = document.getElementById("app");
 if (!target) {

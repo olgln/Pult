@@ -7,7 +7,8 @@ live status for each — working, needs you, done, error, not running — and a 
 for the selected one. Sessions live in tmux, so they keep running when the window is
 closed, and the same session can be attached from any other terminal.
 
-**Status:** early development: an empty window, no session features yet.
+**Status:** early development: the window shell in its final design, showing placeholder
+sessions; no terminal and no real session data yet.
 
 ## Principles
 
@@ -25,11 +26,19 @@ Tauri 2, Rust, Svelte 5, xterm.js, tmux.
 
 ```
 crates/core/        pult-core: all session logic (models, and later index, registry, tmux)
+crates/core/tests/fixtures/  sample files shared by tests; statuses.json keeps the Rust and UI
+                    status lists in sync
 crates/cli/         the `pult` command, a thin layer over pult-core
 src-tauri/          the desktop app: window, plugins, invoke commands that call pult-core
 src-tauri/icons/    app icons, generated from icon-source.svg with `tauri icon` (macOS sizes kept)
-ui/src/lib/         UI logic: calls into Rust (api.ts) and pure helpers
-ui/src/components/  UI views (Svelte components)
+ui/src/lib/         UI logic and types, pure and unit-tested: calls into Rust (api.ts), status
+                    and lamp mapping, grouping, search, time formatting; sample.ts is
+                    placeholder data until the real session list arrives
+ui/src/components/  UI views (Svelte components): Sidebar, SessionGroup, SessionRow, Lamp,
+                    SearchField, NewSession, Main, Header, TerminalPlaceholder, EmptyState
+ui/src/styles/      global CSS: tokens.css (all design tokens), fonts.css, base.css
+ui/src/testing/     helpers shared by UI tests
+ui/public/fonts/    bundled Onest and JetBrains Mono (OFL), with sources and checksums
 scripts/            check.sh (all checks) and coverage.sh (Rust coverage)
 ```
 
@@ -47,6 +56,7 @@ Prerequisites: macOS, Xcode Command Line Tools, Rust via rustup (the toolchain i
 npm ci                     # install UI dependencies (install scripts are disabled in .npmrc)
 npm run tauri dev          # run the app with the Vite dev server on port 1420
 npm run build              # build the UI into dist/
+npx vite preview           # serve dist/ on port 1421 with the app's production CSP
 cargo build -p pult-app    # build the app binary
 scripts/check.sh           # format, clippy, Rust tests, svelte-check, UI tests with coverage
 scripts/coverage.sh        # Rust line coverage with a minimum threshold

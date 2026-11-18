@@ -1,0 +1,63 @@
+// Tests for the session header: title, state line, project and branch, tag, actions, drag region.
+import { fireEvent, render, screen } from "@testing-library/svelte";
+import { describe, expect, it, vi } from "vitest";
+import Header from "./Header.svelte";
+import { NOW, makeSession } from "../testing/session";
+
+const waiting = makeSession({
+  title: "Raise the limit",
+  status: "needs_you",
+  since: NOW - 4 * 60_000,
+  project: "acme-api",
+  branch: "main",
+});
+
+describe("Header", () => {
+  it("shows the title, the state with its time, project and branch", () => {
+    const { container } = render(Header, { session: waiting, now: NOW });
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Raise the limit");
+    const state = container.querySelector(".state")!;
+    expect(state.textContent).toBe("Needs you · 4 min");
+    expect(state.classList.contains("state--wait")).toBe(true);
+    expect(container.querySelector(".meta")!.textContent).toContain("acme-api, branch main");
+    expect(container.querySelector(".tag")).toBeNull();
+    expect(container.querySelector('header[data-tauri-drag-region="deep"]')).not.toBeNull();
+  });
+
+  it("shows only the project without a branch, and the tag of a foreign session", () => {
+    const session = makeSession({ branch: null, place: "background", project: "infra" });
+    const { container } = render(Header, { session, now: NOW });
+    expect(container.querySelector(".meta")!.textContent).toContain("infra");
+    expect(container.querySelector(".meta")!.textContent).not.toContain("branch");
+    expect(container.querySelector(".tag")!.textContent).toBe("Elsewhere");
+  });
+
+  it("disables the actions while they have no handler", () => {
+    render(Header, { session: waiting, now: NOW });
+    for (const name of ["Open in VS Code", "Rename"]) {
+      const button = screen.getByRole<HTMLButtonElement>("button", { name });
+      expect(button.disabled).toBe(true);
+      expect(button.title).toBe("Not available yet");
+    }
+  });
+
+  it("calls the action handlers", async () => {
+    const onopenineditor = vi.fn();
+    const onrename = vi.fn();
+    render(Header, { session: waiting, now: NOW, onopenineditor, onrename });
+    const open = screen.getByRole<HTMLButtonElement>("button", { name: "Open in VS Code" });
+    const rename = screen.getByRole<HTMLButtonElement>("button", { name: "Rename" });
+    expect(open.disabled || rename.disabled).toBe(false);
+    expect(open.title + rename.title).toBe("");
+    await fireEvent.click(open);
+    await fireEvent.click(rename);
+    expect(onopenineditor).toHaveBeenCalledOnce();
+    expect(onrename).toHaveBeenCalledOnce();
+  });
+
+  it("ignores clicks on disabled actions", async () => {
+    render(Header, { session: waiting, now: NOW });
+    await fireEvent.click(screen.getByRole("button", { name: "Rename" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Open in VS Code" }));
+  });
+});

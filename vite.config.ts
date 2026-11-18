@@ -2,6 +2,7 @@
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { svelteTesting } from "@testing-library/svelte/vite";
 import { defineConfig } from "vitest/config";
+import tauriConfig from "./src-tauri/tauri.conf.json" with { type: "json" };
 
 export default defineConfig({
   root: "ui",
@@ -12,6 +13,14 @@ export default defineConfig({
     host: "localhost",
     port: 1420,
     strictPort: true,
+  },
+  // `npx vite preview` serves the built UI under the app's production CSP, so a browser
+  // shows the same CSP violations the app would.
+  preview: {
+    host: "localhost",
+    port: 1421,
+    strictPort: true,
+    headers: { "Content-Security-Policy": tauriConfig.app.security.csp },
   },
   build: {
     outDir: "../dist",

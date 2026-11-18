@@ -1,8 +1,8 @@
-<!-- Session header above the terminal: title, state in words (error text in its tooltip), project and branch, actions. It is a window drag region. -->
+<!-- Session header above the terminal: title, state in words (error text in its tooltip), project and branch, tags, actions. It is a window drag region. -->
 <script lang="ts">
-  import { lampVariant } from "../lib/lamp";
-  import { placeTag, type Session } from "../lib/session";
-  import { statusLabel } from "../lib/status";
+  import SessionTags from "./SessionTags.svelte";
+  import { sessionLampVariant } from "../lib/lamp";
+  import { shownBranch, stateLabel, type Session } from "../lib/sessions/session";
   import { relativeTime } from "../lib/time";
 
   let {
@@ -18,11 +18,9 @@
     onrename?: () => void;
   } = $props();
 
-  const tag = $derived(placeTag(session.place));
-  const where = $derived(
-    session.branch ? `${session.project}, branch ${session.branch}` : session.project,
-  );
-  const state = $derived(`${statusLabel(session.status)} · ${relativeTime(session.since, now)}`);
+  const branch = $derived(shownBranch(session));
+  const where = $derived(branch ? `${session.project}, branch ${branch}` : session.project);
+  const state = $derived(`${stateLabel(session)} · ${relativeTime(session.since, now)}`);
   const unavailable = "Not available yet";
 </script>
 
@@ -31,11 +29,11 @@
     <h1 class="title">{session.title}</h1>
     <p class="meta">
       <span
-        class={`state numeric state--${lampVariant(session.status)}`}
+        class={`state numeric state--${sessionLampVariant(session)}`}
         title={session.error ?? undefined}>{state}</span
       >
       <span>{where}</span>
-      {#if tag}<span class="tag">{tag}</span>{/if}
+      <SessionTags {session} />
     </p>
   </div>
   <div class="actions">
@@ -109,15 +107,9 @@
     color: var(--color-signal);
   }
 
-  .state--off {
+  .state--off,
+  .state--unknown {
     color: var(--color-muted);
-  }
-
-  .tag {
-    font-size: var(--text-xs);
-    border: 1px solid var(--color-line);
-    border-radius: var(--radius-tag);
-    padding: 0 5px;
   }
 
   .actions {

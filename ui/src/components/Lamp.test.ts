@@ -20,4 +20,10 @@ describe("Lamp", () => {
     expect(lamp.getAttribute("title")).toBe("Error: server_error");
     expect(lamp.style.getPropertyValue("--glow")).toBe("0.4");
   });
+
+  it("shows a dashed circle when Pult cannot tell whether the session runs", () => {
+    render(Lamp, { status: "idle", unknown: true });
+    const lamp = screen.getByRole("img", { name: "Status unknown" });
+    expect(lamp.classList.contains("lamp--unknown")).toBe(true);
+  });
 });

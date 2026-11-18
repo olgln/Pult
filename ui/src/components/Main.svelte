@@ -4,7 +4,8 @@
   import Header from "./Header.svelte";
   import Terminal from "./Terminal.svelte";
   import TerminalPlaceholder from "./TerminalPlaceholder.svelte";
-  import type { Session } from "../lib/session";
+  import type { ListState } from "../lib/sessions/list.svelte";
+  import type { Session } from "../lib/sessions/session";
   import type { TerminalDeps, TerminalState } from "../lib/terminal/mount";
   import { terminalTarget } from "../lib/terminal/target";
 
@@ -12,11 +13,13 @@
     session,
     now,
     hasSessions,
+    listState = "ready",
     terminalDeps,
   }: {
     session: Session | null;
     now: number;
     hasSessions: boolean;
+    listState?: ListState;
     /** Tests replace xterm.js and the backend here. */
     terminalDeps?: (onState: (state: TerminalState) => void) => TerminalDeps;
   } = $props();
@@ -33,7 +36,7 @@
       <TerminalPlaceholder {session} />
     {/if}
   {:else}
-    <EmptyState {hasSessions} />
+    <EmptyState {hasSessions} {listState} />
   {/if}
 </main>
 

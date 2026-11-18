@@ -4,13 +4,18 @@
 //! answer about a session.
 
 pub mod dev;
+pub mod index;
 pub mod log;
 pub mod model;
+pub mod registry;
+pub mod resolve;
+pub mod snapshot;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 pub mod tmux;
 #[cfg(test)]
 mod tmux_server_tests;
+pub mod transcript;
 
 /// Version of Pult, shared by the app and the CLI (the workspace version).
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

@@ -1,10 +1,10 @@
 <!-- The terminal area of a session that cannot be opened in this window: says why. -->
 <script lang="ts">
-  import { placeNote, type Session } from "../lib/session";
+  import { placeNote, type Session } from "../lib/sessions/session";
 
   let { session }: { session: Session } = $props();
 
-  const note = $derived(placeNote(session.place) ?? "This session cannot be shown here.");
+  const note = $derived(placeNote(session) ?? "This session cannot be shown here.");
 </script>
 
 <section class="screen" aria-label="Terminal">

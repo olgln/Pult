@@ -7,16 +7,19 @@
     status,
     glow = 0,
     detail = null,
+    unknown = false,
   }: {
     status: Status;
     /** 0..1, only used by the waiting lamp (see `glowLevel`). */
     glow?: number;
     /** Extra text for the tooltip, e.g. the error message. */
     detail?: string | null;
+    /** Pult could not tell whether the session runs: a dashed circle instead of the status. */
+    unknown?: boolean;
   } = $props();
 
-  const variant = $derived(lampVariant(status));
-  const label = $derived(statusLabel(status));
+  const variant = $derived(unknown ? "unknown" : lampVariant(status));
+  const label = $derived(unknown ? "Status unknown" : statusLabel(status));
 </script>
 
 <span
@@ -112,6 +115,15 @@
     margin: 1px;
     border-radius: 50%;
     border: 1.5px solid var(--color-off);
+  }
+
+  /* Unknown: a dashed grey circle, neither running nor stopped. */
+  .lamp--unknown {
+    width: 10px;
+    height: 10px;
+    margin: 1px;
+    border-radius: 50%;
+    border: 1.5px dashed var(--color-off);
   }
 
   @keyframes spin {

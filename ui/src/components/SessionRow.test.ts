@@ -2,7 +2,7 @@
 import { fireEvent, render, screen } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
 import SessionRow from "./SessionRow.svelte";
-import { NOW, makeSession } from "../testing/session";
+import { NOW, makeSession, stoppedSession } from "../testing/session";
 
 const MIN = 60_000;
 
@@ -59,8 +59,26 @@ describe("SessionRow", () => {
   });
 
   it("dims a session that is not running", () => {
-    renderRow({ status: "not_running" });
-    expect(screen.getByRole("button").classList.contains("off")).toBe(true);
+    render(SessionRow, { session: stoppedSession(), now: NOW, selected: false, onselect: vi.fn() });
+    const button = screen.getByRole("button");
+    expect(button.classList.contains("off")).toBe(true);
+    expect(button.classList.contains("unknown")).toBe(false);
+  });
+
+  it("shows a session of unknown liveness as neither running nor stopped", () => {
+    const { button } = renderRow({ status: "needs_you", liveness: "unknown", place: null });
+    expect(button.classList.contains("unknown")).toBe(true);
+    expect(button.classList.contains("off")).toBe(false);
+    expect(button.classList.contains("waiting")).toBe(false);
+    expect(screen.getByRole("img", { name: "Status unknown" })).toBeTruthy();
+    const tag = button.querySelector<HTMLElement>(".tag")!;
+    expect(tag.textContent).toBe("Unknown");
+    expect(tag.title).toBe("Pult could not tell whether this session is running");
+  });
+
+  it("warns when two processes run the conversation", () => {
+    const { button } = renderRow({ conflict: true, pids: [10, 11] });
+    expect(button.querySelector(".tag.warn")!.textContent).toBe("2 processes");
   });
 
   it("puts the error text in the lamp tooltip", () => {

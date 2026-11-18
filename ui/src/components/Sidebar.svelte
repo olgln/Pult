@@ -1,11 +1,12 @@
-<!-- Left column: title strip (drag region, room for the window buttons), search, the grouped session list, "New session". -->
+<!-- Left column: title strip (drag region, room for the window buttons), search, the grouped session list (or why there is none yet), "New session". -->
 <script lang="ts">
   import NewSession from "./NewSession.svelte";
   import SearchField from "./SearchField.svelte";
   import SessionGroup from "./SessionGroup.svelte";
   import { sidebarSections } from "../lib/grouping";
   import { filterSessions } from "../lib/search";
-  import type { Session } from "../lib/session";
+  import type { ListState } from "../lib/sessions/list.svelte";
+  import type { Session } from "../lib/sessions/session";
   import { versionLabel, type VersionState } from "../lib/version";
 
   let {
@@ -15,6 +16,8 @@
     onselect,
     onnew,
     version,
+    listState = "ready",
+    error = null,
   }: {
     sessions: Session[];
     now: number;
@@ -22,9 +25,14 @@
     onselect: (id: string) => void;
     onnew?: () => void;
     version: VersionState;
+    listState?: ListState;
+    /** Why the list is unavailable, for the tooltip. */
+    error?: string | null;
   } = $props();
 
   let query = $state("");
+  // Search shows every match; the history limit applies only to the plain list.
+  const searching = $derived(query.trim() !== "");
 
   const sections = $derived(sidebarSections(filterSessions(sessions, query)));
   const empty = $derived(sections.needsYou.length === 0 && sections.projects.length === 0);
@@ -38,23 +46,36 @@
   <SearchField bind:query />
 
   <nav class="list" aria-label="Session list">
-    {#if sections.needsYou.length > 0}
-      <SessionGroup
-        title="Needs you"
-        waiting
-        sessions={sections.needsYou}
-        {now}
-        {selectedId}
-        {onselect}
-      />
-    {/if}
-    {#each sections.projects as group (group.project)}
-      <SessionGroup title={group.project} sessions={group.sessions} {now} {selectedId} {onselect} />
-    {/each}
-    {#if empty}
-      <p class="empty">
-        {sessions.length === 0 ? "No sessions yet." : "No sessions match the search."}
-      </p>
+    {#if listState === "loading"}
+      <p class="empty" role="status">Loading sessions…</p>
+    {:else if listState === "unavailable"}
+      <p class="empty" role="status" title={error ?? undefined}>Session list unavailable.</p>
+    {:else}
+      {#if sections.needsYou.length > 0}
+        <SessionGroup
+          title="Needs you"
+          waiting
+          sessions={sections.needsYou}
+          {now}
+          {selectedId}
+          {onselect}
+        />
+      {/if}
+      {#each sections.projects as group (group.project)}
+        <SessionGroup
+          title={group.project}
+          sessions={group.sessions}
+          limited={!searching}
+          {now}
+          {selectedId}
+          {onselect}
+        />
+      {/each}
+      {#if empty}
+        <p class="empty">
+          {sessions.length === 0 ? "No sessions yet." : "No sessions match the search."}
+        </p>
+      {/if}
     {/if}
   </nav>
 

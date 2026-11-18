@@ -1,5 +1,5 @@
 // Which terminal the main pane shows for the selected session.
-import { placeNote, type Session } from "../session";
+import { placeNote, type Session } from "../sessions/session";
 
 /**
  * Step 2: every session that can be opened here shows the same development tmux session
@@ -9,5 +9,5 @@ import { placeNote, type Session } from "../session";
 export type TerminalTarget = "dev-session";
 
 export function terminalTarget(session: Session): TerminalTarget | null {
-  return placeNote(session.place) === null ? "dev-session" : null;
+  return placeNote(session) === null ? "dev-session" : null;
 }

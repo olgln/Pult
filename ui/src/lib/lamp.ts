@@ -1,8 +1,9 @@
 // Status lamps: which glyph each status gets, and how strongly a waiting lamp glows.
+import { runState, type Session } from "./sessions/session";
 import type { Status } from "./status";
 
-/** The lamp glyph: arc, glow, check, dot, triangle or hollow circle. */
-export type LampVariant = "work" | "wait" | "done" | "idle" | "error" | "off";
+/** The lamp glyph: arc, glow, check, dot, triangle, hollow circle or dashed circle. */
+export type LampVariant = "work" | "wait" | "done" | "idle" | "error" | "off" | "unknown";
 
 const VARIANTS: Record<Status, LampVariant> = {
   working: "work",
@@ -15,6 +16,11 @@ const VARIANTS: Record<Status, LampVariant> = {
 
 export function lampVariant(status: Status): LampVariant {
   return VARIANTS[status];
+}
+
+/** The lamp of a session: its status, or the dashed circle when liveness is unknown. */
+export function sessionLampVariant(session: Session): LampVariant {
+  return runState(session) === "unknown" ? "unknown" : lampVariant(session.status);
 }
 
 /** Waiting time at which the amber glow reaches its full size. */

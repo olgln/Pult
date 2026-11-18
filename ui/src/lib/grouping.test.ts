@@ -1,6 +1,6 @@
 // Tests for the "Needs you" block, project grouping and the order inside a project.
 import { describe, expect, it } from "vitest";
-import { NOW, makeSession } from "../testing/session";
+import { NOW, makeSession, stoppedSession } from "../testing/session";
 import {
   compareInProject,
   longestWaiting,
@@ -21,6 +21,12 @@ describe("needsYou", () => {
     expect(ids(needsYou(sessions))).toEqual(["long", "short"]);
   });
 
+  it("leaves out a session whose liveness is unknown", () => {
+    const unsure = makeSession({ status: "needs_you", liveness: "unknown" });
+    expect(needsYou([unsure])).toEqual([]);
+    expect(ids(projectGroups([unsure])[0]!.sessions)).toEqual([unsure.id]);
+  });
+
   it("does not reorder its input", () => {
     const sessions = [
       makeSession({ id: "b", status: "needs_you", since: 2 }),
@@ -37,6 +43,19 @@ describe("compareInProject", () => {
     const off = makeSession({ status: "not_running" });
     expect(compareInProject(live, off)).toBeLessThan(0);
     expect(compareInProject(off, live)).toBeGreaterThan(0);
+  });
+
+  it("puts sessions with unknown liveness between live and stopped ones, by title", () => {
+    const live = makeSession({ id: "l", title: "z" });
+    const unsure = makeSession({ id: "u", title: "b", liveness: "unknown" });
+    const unsure2 = makeSession({ id: "u2", title: "a", liveness: "unknown" });
+    const off = stoppedSession({ id: "o", title: "a" });
+    expect([off, unsure, live, unsure2].sort(compareInProject).map((s) => s.id)).toEqual([
+      "l",
+      "u2",
+      "u",
+      "o",
+    ]);
   });
 
   it("orders live sessions by title, ignoring case and with numbers in order", () => {

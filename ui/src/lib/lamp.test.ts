@@ -1,13 +1,23 @@
 // Tests for the lamp glyph of each status and the waiting glow.
 import { describe, expect, it } from "vitest";
-import { GLOW_FULL_MS, glowLevel, lampVariant } from "./lamp";
+import { GLOW_FULL_MS, glowLevel, lampVariant, sessionLampVariant } from "./lamp";
 import { STATUSES } from "./status";
+import { makeSession } from "../testing/session";
 
 describe("lampVariant", () => {
   it("gives every status its own glyph", () => {
     const variants = STATUSES.map(lampVariant);
     expect(variants).toEqual(["work", "wait", "done", "idle", "error", "off"]);
     expect(new Set(variants).size).toBe(STATUSES.length);
+  });
+});
+
+describe("sessionLampVariant", () => {
+  it("follows the status, or shows the unknown glyph when liveness is unknown", () => {
+    expect(sessionLampVariant(makeSession({ status: "working" }))).toBe("work");
+    expect(sessionLampVariant(makeSession({ status: "working", liveness: "unknown" }))).toBe(
+      "unknown",
+    );
   });
 });
 

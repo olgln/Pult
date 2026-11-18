@@ -10,6 +10,10 @@ publish.workspace = true
 [lib]
 name = "pult_core"
 
+[features]
+# Test helpers (a private tmux server) for the app's tests; never enabled in builds.
+testing = []
+
 [dependencies]
 serde.workspace = true
 

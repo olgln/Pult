@@ -6,6 +6,11 @@ import { appVersion } from "./lib/api";
 import { makeSession } from "./testing/session";
 
 vi.mock("./lib/api", () => ({ appVersion: vi.fn() }));
+// jsdom cannot run xterm.js: the terminal pane gets fakes.
+vi.mock("./lib/terminal/defaults", async () => {
+  const { fakeDeps } = await import("./testing/terminal");
+  return { defaultDeps: fakeDeps().deps };
+});
 const mocked = vi.mocked(appVersion);
 
 // Block body on purpose: a function returned from beforeEach is run as a teardown hook.

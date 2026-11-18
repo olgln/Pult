@@ -2,6 +2,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("./lib/api", () => ({ appVersion: () => Promise.resolve("0.1.0") }));
+vi.mock("./lib/terminal/defaults", async () => {
+  const { fakeDeps } = await import("./testing/terminal");
+  return { defaultDeps: fakeDeps().deps };
+});
 
 afterEach(() => {
   document.body.innerHTML = "";

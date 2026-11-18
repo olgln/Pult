@@ -14,6 +14,26 @@
   --color-doing-tool: #afc4ff; /* tool name in the "doing" line */
   --color-terminal-text: #c9d2e0;
 
+  /* Terminal: cursor, selection and the 16 ANSI colours (read by ui/src/lib/terminal/options.ts) */
+  --terminal-cursor: #dce3ee;
+  --terminal-selection: #5b8cff59; /* cobalt, 35% */
+  --ansi-black: #2c3647;
+  --ansi-red: #f0605d;
+  --ansi-green: #4cc38a;
+  --ansi-yellow: #f2b33d;
+  --ansi-blue: #5b8cff;
+  --ansi-magenta: #c38cf0;
+  --ansi-cyan: #4fc1d6;
+  --ansi-white: #c9d2e0;
+  --ansi-bright-black: #5a6577;
+  --ansi-bright-red: #ff8380;
+  --ansi-bright-green: #72d9a6;
+  --ansi-bright-yellow: #ffcb66;
+  --ansi-bright-blue: #87a9ff;
+  --ansi-bright-magenta: #d8b0f7;
+  --ansi-bright-cyan: #7ad6e6;
+  --ansi-bright-white: #f4f7fb;
+
   /* States */
   --color-amber: #f2b33d; /* needs you */
   --color-cobalt: #5b8cff; /* working, focus ring, accents */
@@ -34,6 +54,7 @@
   --text-xl: 18px;
   --leading: 1.45;
   --leading-mono: 1.55;
+  --leading-terminal: 1.2; /* xterm.js line height: tight enough for box drawing */
   --weight-medium: 500;
   --weight-semibold: 600;
 

@@ -32,6 +32,15 @@ describe("Header", () => {
     expect(container.querySelector(".tag")!.textContent).toBe("Elsewhere");
   });
 
+  it("puts the error text of a failed session in the state's tooltip", () => {
+    const failed = makeSession({ status: "error", error: "server_error" });
+    const { container, unmount } = render(Header, { session: failed, now: NOW });
+    expect(container.querySelector<HTMLElement>(".state")!.title).toBe("server_error");
+    unmount();
+    const ok = render(Header, { session: waiting, now: NOW });
+    expect(ok.container.querySelector(".state")!.hasAttribute("title")).toBe(false);
+  });
+
   it("disables the actions while they have no handler", () => {
     render(Header, { session: waiting, now: NOW });
     for (const name of ["Open in VS Code", "Rename"]) {

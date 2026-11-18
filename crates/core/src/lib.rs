@@ -3,7 +3,14 @@
 //! The app and the `pult` CLI both call into this crate, so they always give the same
 //! answer about a session.
 
+pub mod dev;
+pub mod log;
 pub mod model;
+#[cfg(any(test, feature = "testing"))]
+pub mod testing;
+pub mod tmux;
+#[cfg(test)]
+mod tmux_server_tests;
 
 /// Version of Pult, shared by the app and the CLI (the workspace version).
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

@@ -90,12 +90,46 @@ fn csp_closes_plugins_base_and_forms() {
     }
 }
 
+/// xterm.js creates `<style>` elements (scrollbar, and the DOM renderer's cell sizes and
+/// colours) and sets `style` attributes, so styles need `'unsafe-inline'`; nothing else does.
+/// Scripts stay `'self'` only (no inline code, no eval).
 #[test]
-fn production_csp_allows_no_inline_code_or_styles() {
+fn production_csp_allows_inline_styles_only() {
     let policy = csp("csp");
-    assert!(!policy.contains("unsafe"), "{policy}");
-    assert_eq!(directive(&policy, "style-src"), None, "{policy}");
+    assert_eq!(
+        directive(&policy, "style-src"),
+        Some(vec!["'self'".to_string(), "'unsafe-inline'".to_string()]),
+        "{policy}"
+    );
+    assert_eq!(policy.matches("unsafe").count(), 1, "{policy}");
     assert_eq!(directive(&policy, "script-src"), None, "{policy}");
+    assert!(!policy.contains("unsafe-eval"), "{policy}");
+}
+
+/// Tauri adds a nonce to `style-src` when the page has inline `<style>` tags, and a nonce
+/// makes browsers ignore `'unsafe-inline'`, which would break xterm.js's styles again.
+#[test]
+fn index_html_has_no_inline_styles_or_scripts() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ui/index.html");
+    let html = std::fs::read_to_string(path).unwrap();
+    assert!(!html.contains("<style"), "inline <style> in index.html");
+    assert!(
+        !html.contains("style="),
+        "inline style attribute in index.html"
+    );
+    assert_eq!(html.matches("<script").count(), 1);
+    assert!(html.contains(r#"<script type="module" src="/src/main.ts"></script>"#));
+}
+
+/// `freezePrototype` (`Object.freeze(Object.prototype)`) is off on purpose: xterm.js 6 and
+/// its WebGL addon assign `toString` on a namespace object while loading (VS Code's
+/// `KeyCodeUtils`), which throws when the prototype is frozen and stops the whole UI.
+#[test]
+fn freeze_prototype_is_off_for_xterm() {
+    assert_eq!(
+        config()["app"]["security"]["freezePrototype"],
+        Value::Bool(false)
+    );
 }
 
 #[test]

@@ -25,6 +25,8 @@ export default defineConfig({
   build: {
     outDir: "../dist",
     emptyOutDir: true,
+    // xterm.js and its WebGL renderer are most of the bundle; it is loaded from disk.
+    chunkSizeWarningLimit: 700,
   },
   test: {
     environment: "jsdom",

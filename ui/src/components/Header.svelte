@@ -1,4 +1,4 @@
-<!-- Session header above the terminal: title, state in words, project and branch, actions. It is a window drag region. -->
+<!-- Session header above the terminal: title, state in words (error text in its tooltip), project and branch, actions. It is a window drag region. -->
 <script lang="ts">
   import { lampVariant } from "../lib/lamp";
   import { placeTag, type Session } from "../lib/session";
@@ -30,7 +30,10 @@
   <div class="text">
     <h1 class="title">{session.title}</h1>
     <p class="meta">
-      <span class={`state numeric state--${lampVariant(session.status)}`}>{state}</span>
+      <span
+        class={`state numeric state--${lampVariant(session.status)}`}
+        title={session.error ?? undefined}>{state}</span
+      >
       <span>{where}</span>
       {#if tag}<span class="tag">{tag}</span>{/if}
     </p>

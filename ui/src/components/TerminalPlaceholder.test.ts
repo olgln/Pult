@@ -1,26 +1,23 @@
-// Tests for the terminal placeholder: hint, "cannot be opened here" note, error text.
+// Tests for the terminal placeholder: the "cannot be opened here" note of sessions that run elsewhere.
 import { render, screen } from "@testing-library/svelte";
 import { describe, expect, it } from "vitest";
 import TerminalPlaceholder from "./TerminalPlaceholder.svelte";
 import { makeSession } from "../testing/session";
 
 describe("TerminalPlaceholder", () => {
-  it("is the terminal region with a hint", () => {
-    render(TerminalPlaceholder, { session: makeSession() });
-    const region = screen.getByRole("region", { name: "Terminal" });
-    expect(region.textContent).toContain("The terminal is not connected yet.");
-  });
-
-  it("explains why a session outside tmux cannot be opened", () => {
+  it("explains why a plain terminal session cannot be opened", () => {
     render(TerminalPlaceholder, { session: makeSession({ place: "terminal" }) });
-    expect(screen.getByRole("region").textContent).toContain("Open in another terminal.");
-    expect(screen.queryByText("The terminal is not connected yet.")).toBeNull();
+    const region = screen.getByRole("region", { name: "Terminal" });
+    expect(region.textContent).toContain("Open in another terminal.");
   });
 
-  it("shows the error of a failed session", () => {
-    render(TerminalPlaceholder, {
-      session: makeSession({ status: "error", error: "server_error" }),
-    });
-    expect(screen.getByText("server_error")).toBeTruthy();
+  it("explains why a background job cannot be opened", () => {
+    render(TerminalPlaceholder, { session: makeSession({ place: "background" }) });
+    expect(screen.getByRole("region").textContent).toContain("Background job.");
+  });
+
+  it("has a general note for sessions that can be opened", () => {
+    render(TerminalPlaceholder, { session: makeSession({ place: "pult" }) });
+    expect(screen.getByRole("region").textContent).toContain("cannot be shown here");
   });
 });

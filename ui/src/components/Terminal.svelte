@@ -1,14 +1,31 @@
-<!-- The live terminal of the main pane (xterm.js on a tmux client), with a note while connecting, after a failure or a detach. -->
+<!-- A live terminal of the main pane (xterm.js on a tmux client), with a note while connecting, after a failure or a detach; hidden while pooled. -->
 <script lang="ts">
   import "@xterm/xterm/css/xterm.css";
   import { untrack } from "svelte";
   import { defaultDeps } from "../lib/terminal/defaults";
-  import { mountTerminal, type TerminalDeps, type TerminalState } from "../lib/terminal/mount";
+  import {
+    mountTerminal,
+    type MountedTerminal,
+    type TerminalDeps,
+    type TerminalState,
+  } from "../lib/terminal/mount";
   import { statusNote } from "../lib/terminal/status";
 
   let {
+    tmuxSession,
+    active = true,
+    onended,
+    onreconnect,
     deps = defaultDeps,
   }: {
+    /** The tmux session to attach to; fixed for the life of the component. */
+    tmuxSession: string;
+    /** Shown in the pane; a hidden terminal stays attached (`display: none`). */
+    active?: boolean;
+    /** The stream ended (detached, session exited) or the terminal could not open. */
+    onended?: () => void;
+    /** "Reconnect" and "Try again" call this when given; otherwise the terminal reattaches. */
+    onreconnect?: () => void;
     /** Tests replace xterm.js and the backend here. */
     deps?: (onState: (state: TerminalState) => void) => TerminalDeps;
   } = $props();
@@ -16,24 +33,42 @@
   let status = $state<TerminalState>({ kind: "connecting" });
   let attempt = $state(0);
   const note = $derived(statusNote(status));
+  let mounted: MountedTerminal | null = null;
+
+  function onState(next: TerminalState) {
+    status = next;
+    if (next.kind === "detached" || next.kind === "failed") onended?.();
+  }
 
   /** Mounts the terminal; runs again only on `attempt` (the key block), never because a
    *  parent re-rendered: that would detach and re-attach the tmux client. */
   function connect(host: HTMLElement) {
     status = { kind: "connecting" };
     const make = untrack(() => deps);
-    return mountTerminal(
-      host,
-      make((next) => (status = next)),
-    );
+    const target = untrack(() => tmuxSession);
+    const terminal = mountTerminal(host, target, make(onState));
+    mounted = terminal;
+    return () => terminal.dispose();
   }
 
+  // Shown again after being hidden: fit the size it may have missed and take the keyboard.
+  $effect(() => {
+    if (active) untrack(() => mounted?.show());
+  });
+
   function reconnect() {
-    attempt += 1;
+    if (onreconnect) onreconnect();
+    else attempt += 1;
   }
 </script>
 
-<section class="screen" aria-label="Terminal" data-state={status.kind}>
+<section
+  class="screen"
+  aria-label="Terminal"
+  data-state={status.kind}
+  data-tmux-session={tmuxSession}
+  style:display={active ? undefined : "none"}
+>
   {#key attempt}
     <div class="host" {@attach connect}></div>
   {/key}

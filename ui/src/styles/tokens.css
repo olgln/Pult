@@ -7,6 +7,7 @@
   --color-hover: #222a38; /* row under the pointer */
   --color-line: #2c3647; /* hairlines between areas, tag border */
   --color-dashed: #3a4659; /* "New session" border */
+  --color-scrim: rgb(8 11 16 / 60%); /* behind a modal dialog, and its shadow */
 
   /* Text */
   --color-text: #dce3ee; /* primary text, >= 7:1 on graphite */

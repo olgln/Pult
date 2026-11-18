@@ -47,6 +47,15 @@ describe("SessionList", () => {
     expect(list.selectedId).toBe("w");
   });
 
+  it("selects nothing after deselect, and later lists keep it so", () => {
+    const { fake, list } = started();
+    fake.push([idle, waiting]);
+    list.deselect();
+    expect(list.selected).toBeNull();
+    fake.push([idle, waiting]);
+    expect(list.selectedId).toBeNull();
+  });
+
   it("stays ready when the subscription is set up", async () => {
     const { fake, list } = started();
     fake.push([idle]);

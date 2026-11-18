@@ -18,6 +18,9 @@ use std::process::{Command, Output, Stdio};
 pub const OWNED_PREFIX: &str = "pult-";
 /// The user option Pult sets on its own sessions.
 pub const OWNED_OPTION: &str = "@pult_owned";
+/// The user option on an owned session started to resume a conversation: its id. Only the
+/// launcher's startup guard reads it; which conversation a pane runs comes from the registry.
+pub const RESUME_OPTION: &str = "@pult_resume";
 /// The longest session or socket name Pult accepts.
 pub const MAX_NAME_LEN: usize = 64;
 
@@ -146,6 +149,37 @@ pub fn parse_sessions(output: &str) -> Vec<SessionInfo> {
         .collect()
 }
 
+/// An owned session tagged with [`RESUME_OPTION`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResumeTag {
+    pub session: SessionName,
+    /// The conversation id the session was started to resume.
+    pub session_id: String,
+}
+
+/// The format of [`Tmux::resume_tags`]: name, owned option, resume option, tab-separated.
+pub const RESUME_FORMAT: &str = "#{session_name}\t#{@pult_owned}\t#{@pult_resume}";
+
+/// Parses `list-sessions -F RESUME_FORMAT` output. Only owned sessions (prefix and option)
+/// with a safe name and a non-empty resume id are kept; other lines are skipped.
+pub fn parse_resume_tags(output: &str) -> Vec<ResumeTag> {
+    output
+        .lines()
+        .filter_map(|line| {
+            let [name, owned, id] = line.split('\t').collect::<Vec<_>>()[..] else {
+                return None;
+            };
+            if owned != "1" || !name.starts_with(OWNED_PREFIX) || id.is_empty() {
+                return None;
+            }
+            Some(ResumeTag {
+                session: SessionName::new(name).ok()?,
+                session_id: id.to_string(),
+            })
+        })
+        .collect()
+}
+
 /// The next free `pult-<n>` name: one more than the highest number in use, from 1.
 pub fn next_owned_name(existing: &[SessionInfo]) -> SessionName {
     let highest = existing
@@ -262,13 +296,22 @@ impl Tmux {
         }
     }
 
+    /// `list-sessions -F format`; empty output when no server is running.
+    fn list(&self, format: &str) -> Result<String, TmuxError> {
+        match self.run_ok(&["list-sessions", "-F", format]) {
+            Err(TmuxError::Failed { stderr, .. }) if is_no_server(&stderr) => Ok(String::new()),
+            other => other,
+        }
+    }
+
     /// Every session of this server; empty when no server is running.
     pub fn list_sessions(&self) -> Result<Vec<SessionInfo>, TmuxError> {
-        match self.run_ok(&["list-sessions", "-F", LIST_FORMAT]) {
-            Ok(out) => Ok(parse_sessions(&out)),
-            Err(TmuxError::Failed { stderr, .. }) if is_no_server(&stderr) => Ok(Vec::new()),
-            Err(e) => Err(e),
-        }
+        self.list(LIST_FORMAT).map(|out| parse_sessions(&out))
+    }
+
+    /// The owned sessions tagged with [`RESUME_OPTION`]; empty when no server is running.
+    pub fn resume_tags(&self) -> Result<Vec<ResumeTag>, TmuxError> {
+        self.list(RESUME_FORMAT).map(|out| parse_resume_tags(&out))
     }
 
     /// Whether a session with exactly this name exists.
@@ -287,6 +330,17 @@ impl Tmux {
         cwd: &Path,
         command: &[String],
     ) -> Result<Vec<String>, TmuxError> {
+        Self::create_args_with_resume(name, cwd, command, None)
+    }
+
+    /// [`Tmux::create_args`], also setting [`RESUME_OPTION`] to `resume_id` when given, in
+    /// the same tmux call.
+    pub fn create_args_with_resume(
+        name: &SessionName,
+        cwd: &Path,
+        command: &[String],
+        resume_id: Option<&str>,
+    ) -> Result<Vec<String>, TmuxError> {
         let cwd = cwd
             .to_str()
             .ok_or_else(|| TmuxError::InvalidPath(cwd.to_path_buf()))?;
@@ -295,12 +349,17 @@ impl Tmux {
             .map(String::from)
             .to_vec();
         args.extend(command.iter().cloned());
-        let options: [&[&str]; 3] = [
-            &["set-option", "-t", &window, OWNED_OPTION, "1"],
-            &["set-option", "-t", &window, "status", "off"],
-            &["set-option", "-w", "-t", &window, "window-size", "latest"],
+        let owned = ["set-option", "-t", &window, OWNED_OPTION, "1"];
+        let resume = resume_id.map(|id| ["set-option", "-t", &window, RESUME_OPTION, id]);
+        let status = ["set-option", "-t", &window, "status", "off"];
+        let size = ["set-option", "-w", "-t", &window, "window-size", "latest"];
+        let options = [
+            Some(&owned[..]),
+            resume.as_ref().map(|r| &r[..]),
+            Some(&status),
+            Some(&size),
         ];
-        for option in options {
+        for option in options.into_iter().flatten() {
             args.push(";".to_string());
             args.extend(option.iter().map(|a| a.to_string()));
         }
@@ -314,7 +373,19 @@ impl Tmux {
         cwd: &Path,
         command: &[String],
     ) -> Result<(), TmuxError> {
-        let args = Self::create_args(name, cwd, command)?;
+        self.create_owned_session_with_resume(name, cwd, command, None)
+    }
+
+    /// Creates an owned session, tagged with `resume_id` when given (see
+    /// [`Tmux::create_args_with_resume`]).
+    pub fn create_owned_session_with_resume(
+        &self,
+        name: &SessionName,
+        cwd: &Path,
+        command: &[String],
+        resume_id: Option<&str>,
+    ) -> Result<(), TmuxError> {
+        let args = Self::create_args_with_resume(name, cwd, command, resume_id)?;
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
         self.run_ok(&args).map(drop)
     }
@@ -458,6 +529,33 @@ mod tests {
     }
 
     #[test]
+    fn create_args_with_resume_tag_the_session_in_the_same_call() {
+        let n = name("pult-4");
+        let args = Tmux::create_args_with_resume(&n, Path::new("/w"), &[], Some("abc-1")).unwrap();
+        let plain = Tmux::create_args(&n, Path::new("/w"), &[]).unwrap();
+        let tag = [";", "set-option", "-t", "=pult-4:", "@pult_resume", "abc-1"];
+        assert_eq!(&args[12..18], tag);
+        let mut without = args.clone();
+        without.drain(12..18);
+        assert_eq!(without, plain);
+    }
+
+    #[test]
+    fn parses_resume_tags_of_owned_sessions_only() {
+        let out = "pult-1\t1\tabc-1\npult-2\t1\t\nwork\t1\tabc-2\npult-3\t\tabc-3\n\
+                   pult-4\t1\tabc-4\textra\nbroken\npult-5\t1\tabc-5\n";
+        let tag = |s: &str, id: &str| ResumeTag {
+            session: name(s),
+            session_id: id.to_string(),
+        };
+        assert_eq!(
+            parse_resume_tags(out),
+            [tag("pult-1", "abc-1"), tag("pult-5", "abc-5")]
+        );
+        assert!(parse_resume_tags("").is_empty());
+    }
+
+    #[test]
     fn create_args_pass_the_command_as_separate_words() {
         let cmd = [
             "claude".to_string(),
@@ -576,6 +674,7 @@ mod tests {
     fn a_missing_binary_is_a_spawn_error() {
         let t = Tmux::new("/nonexistent/tmux");
         assert!(matches!(t.list_sessions(), Err(TmuxError::Spawn(_))));
+        assert!(matches!(t.resume_tags(), Err(TmuxError::Spawn(_))));
         assert!(matches!(
             t.has_session(&name("x")),
             Err(TmuxError::Spawn(_))

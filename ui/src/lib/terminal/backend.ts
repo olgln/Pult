@@ -29,14 +29,15 @@ export function deliver(message: TerminalMessage, handlers: TerminalHandlers): v
   }
 }
 
-/** Opens a terminal of `cols` × `rows` on the session the pane shows. */
+/** Opens a terminal of `cols` × `rows` attached to the tmux session `tmuxSession`. */
 export async function openTerminal(
+  tmuxSession: string,
   cols: number,
   rows: number,
   handlers: TerminalHandlers,
 ): Promise<TerminalConnection> {
   const onData = new Channel<TerminalMessage>((message) => deliver(message, handlers));
-  const id = await invoke<number>("terminal_open", { cols, rows, onData });
+  const id = await invoke<number>("terminal_open", { tmuxSession, cols, rows, onData });
   return {
     id,
     write: (data) => invoke("terminal_write", { id, data }),

@@ -21,7 +21,7 @@ describe("deliver", () => {
 });
 
 describe("openTerminal", () => {
-  it("opens with the size and a channel, then writes, resizes and closes by id", async () => {
+  it("opens on the tmux session with the size and a channel, then writes, resizes and closes by id", async () => {
     const calls: [string, unknown][] = [];
     let channel: Channel<TerminalMessage> | undefined;
     mockIPC((cmd, args) => {
@@ -33,10 +33,10 @@ describe("openTerminal", () => {
       return null;
     });
     const h = handlers();
-    const conn = await openTerminal(100, 30, h);
+    const conn = await openTerminal("pult-sample", 100, 30, h);
     expect(conn.id).toBe(7);
     expect(calls[0]![0]).toBe("terminal_open");
-    expect(calls[0]![1]).toMatchObject({ cols: 100, rows: 30 });
+    expect(calls[0]![1]).toMatchObject({ tmuxSession: "pult-sample", cols: 100, rows: 30 });
     expect(channel).toBeInstanceOf(Channel);
 
     channel!.onmessage(new Uint8Array([65]).buffer);
@@ -58,7 +58,9 @@ describe("openTerminal", () => {
     mockIPC(() => {
       throw "could not run tmux: not found";
     });
-    await expect(openTerminal(80, 24, handlers())).rejects.toBe("could not run tmux: not found");
+    await expect(openTerminal("pult-sample", 80, 24, handlers())).rejects.toBe(
+      "could not run tmux: not found",
+    );
   });
 });
 

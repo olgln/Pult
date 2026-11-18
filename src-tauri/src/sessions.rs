@@ -5,9 +5,13 @@
 //! subscriber (a reloaded webview) replaces it. [`SessionFeed::refresh`], called by the
 //! watcher, sends only a list that differs from the last one sent. Both take the snapshot
 //! and send it under one lock, so lists reach the window in the order they were taken.
+//!
+//! [`SessionFeed::open`] runs an open request with the same [`Snapshotter`] under the same
+//! lock, so there is one index, and two open requests never run their checks at once.
 
 use std::sync::{Arc, Mutex, PoisonError};
 
+use pult_core::launcher::{Launcher, Opened};
 use pult_core::model::Session;
 use pult_core::registry::SystemProcesses;
 use pult_core::snapshot::{Paths, Snapshotter};
@@ -36,11 +40,14 @@ struct Inner {
 }
 
 impl Inner {
-    fn snapshot(&mut self, paths: &Paths) -> Vec<Session> {
+    fn snapshotter(&mut self, paths: &Paths) -> &mut Snapshotter {
         let tmux = &self.tmux;
         self.snapshotter
             .get_or_insert_with(|| Snapshotter::new(paths.clone(), tmux.clone()))
-            .snapshot(&SystemProcesses)
+    }
+
+    fn snapshot(&mut self, paths: &Paths) -> Vec<Session> {
+        self.snapshotter(paths).snapshot(&SystemProcesses)
     }
 
     /// Sends `list` to the subscriber and remembers it; drops a subscriber that is gone.
@@ -99,6 +106,13 @@ impl SessionFeed {
         }
         let list = inner.snapshot(&self.paths);
         should_send(inner.last_sent.as_deref(), &list) && inner.send(list)
+    }
+
+    /// Opens conversation `id` with `launcher` (see `pult_core::launcher`), checking it
+    /// against the live process table.
+    pub fn open(&self, launcher: &Launcher, id: &str) -> Opened {
+        let mut inner = self.lock();
+        launcher.open(id, inner.snapshotter(&self.paths), &SystemProcesses)
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {

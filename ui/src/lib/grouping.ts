@@ -1,0 +1,59 @@
+// Orders the session list: the "Needs you" block on top, then one group per project.
+import type { Session } from "./session";
+import { isLive } from "./status";
+
+export interface ProjectGroup {
+  project: string;
+  sessions: Session[];
+}
+
+export interface SidebarSections {
+  /** Sessions waiting for the user, longest waiting first. */
+  needsYou: Session[];
+  /** Every other session, grouped by project. */
+  projects: ProjectGroup[];
+}
+
+const byName = (a: string, b: string) =>
+  a.localeCompare(b, "en", { sensitivity: "base", numeric: true });
+
+/** Sessions that wait for the user, the longest waiting first. */
+export function needsYou(sessions: readonly Session[]): Session[] {
+  return sessions.filter((s) => s.status === "needs_you").sort((a, b) => a.since - b.since);
+}
+
+/**
+ * Order inside a project, chosen so that live lamps keep their place while statuses
+ * change: live sessions first, by title; then sessions that are not running, the most
+ * recently active first.
+ */
+export function compareInProject(a: Session, b: Session): number {
+  const liveA = isLive(a.status);
+  const liveB = isLive(b.status);
+  if (liveA !== liveB) return liveA ? -1 : 1;
+  if (liveA) return byName(a.title, b.title) || byName(a.id, b.id);
+  return b.since - a.since || byName(a.id, b.id);
+}
+
+/** Sessions that do not wait for the user, grouped by project, projects by name. */
+export function projectGroups(sessions: readonly Session[]): ProjectGroup[] {
+  const groups = new Map<string, Session[]>();
+  for (const session of sessions) {
+    if (session.status === "needs_you") continue;
+    const list = groups.get(session.project) ?? [];
+    list.push(session);
+    groups.set(session.project, list);
+  }
+  return [...groups.entries()]
+    .sort(([a], [b]) => byName(a, b))
+    .map(([project, list]) => ({ project, sessions: list.sort(compareInProject) }));
+}
+
+export function sidebarSections(sessions: readonly Session[]): SidebarSections {
+  return { needsYou: needsYou(sessions), projects: projectGroups(sessions) };
+}
+
+/** The session the window opens on: the one that has waited longest, if any. */
+export function longestWaiting(sessions: readonly Session[]): Session | null {
+  return needsYou(sessions)[0] ?? null;
+}

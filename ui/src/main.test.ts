@@ -13,6 +13,7 @@ describe("main", () => {
     document.body.innerHTML = '<div id="app"></div>';
     await import("./main");
     expect(document.querySelector("#app aside")).not.toBeNull();
+    expect(document.querySelector("#app main")).not.toBeNull();
   });
 
   it("throws when #app is missing", async () => {

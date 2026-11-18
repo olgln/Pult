@@ -1,7 +1,7 @@
 // Tests for the real terminal dependencies, with xterm.js and its addons mocked (jsdom has no canvas).
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defaultDeps, loadFonts, observeResize } from "./defaults";
-import { openLink, openTerminal } from "./backend";
+import { openLink, openTerminal } from "../backend/terminal";
 
 vi.mock("@xterm/xterm", () => ({ Terminal: vi.fn(function (this: { options: unknown }, o: unknown) { this.options = o; }) }));
 vi.mock("@xterm/addon-fit", () => ({ FitAddon: vi.fn(function () {}) }));

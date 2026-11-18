@@ -1,6 +1,6 @@
 // Tests for mounting the terminal with fake xterm.js and backend: open, stream, type, resize, links, keys, show, detach, teardown.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { RESIZE_DEBOUNCE_MS, errorText, mountTerminal } from "./mount";
+import { RESIZE_DEBOUNCE_MS, mountTerminal } from "./mount";
 import { fakeConnection, fakeDeps } from "../../testing/terminal";
 
 afterEach(() => {
@@ -222,12 +222,5 @@ describe("mountTerminal", () => {
     await settle();
     expect(failing.open).toHaveBeenCalledOnce();
     expect(failing.states).toEqual([]);
-  });
-});
-
-describe("errorText", () => {
-  it("prefers the message of an Error", () => {
-    expect(errorText(new Error("boom"))).toBe("boom");
-    expect(errorText("plain")).toBe("plain");
   });
 });

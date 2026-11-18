@@ -1,5 +1,5 @@
 // The note the terminal pane shows for each connection state, and the action it offers.
-import type { TerminalState } from "./mount";
+import type { TerminalState } from "./deps";
 
 export interface StatusNote {
   text: string;

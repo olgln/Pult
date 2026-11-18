@@ -3,8 +3,8 @@ import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
-import { openLink, openTerminal } from "./backend";
-import type { TerminalDeps, TerminalState } from "./mount";
+import { openLink, openTerminal } from "../backend/terminal";
+import type { TerminalDeps, TerminalState } from "./deps";
 import { DEFAULT_FONT_SIZE, documentTokens, type TokenReader } from "./options";
 
 /** Loads the regular and bold faces of the terminal font before xterm.js measures cells. */

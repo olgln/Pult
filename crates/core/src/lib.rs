@@ -1,22 +1,29 @@
 //! `pult-core`: everything Pult knows about Claude Code sessions, testable without a window.
 //!
 //! The app and the `pult` CLI both call into this crate, so they always give the same
-//! answer about a session.
+//! answer about a session. The areas, from the top down:
+//!
+//! - [`launch`]: what a click on a session does and carrying it out; never a second copy.
+//! - [`sessions`]: one row per conversation, merged from history, processes and tmux.
+//! - [`history`]: what Claude Code's transcript files say, indexed and cached.
+//! - [`processes`]: Claude Code's registry of running processes and whether each is alive.
+//! - [`tmux`]: tmux through argument vectors; owned sessions, listing, attaching.
+//! - `time`: calendar arithmetic and the two time formats Pult reads (crate-internal).
+//! - [`log`]: log lines that start with a local timestamp.
+//! - [`testing`]: helpers for tests only (the `testing` feature), never in a build.
+//!
+//! Dependencies point one way: `launch` → `sessions` → `history` / `processes` / `tmux` →
+//! `time` / `log`. An area may use any area below it, never one above; `testing` may use all.
 
-pub mod index;
-pub mod launcher;
+pub mod history;
+pub mod launch;
 pub mod log;
-pub mod model;
-pub mod open;
-pub mod registry;
-pub mod resolve;
-pub mod snapshot;
+pub mod processes;
+pub mod sessions;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
+mod time;
 pub mod tmux;
-#[cfg(test)]
-mod tmux_server_tests;
-pub mod transcript;
 
 /// Version of Pult, shared by the app and the CLI (the workspace version).
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

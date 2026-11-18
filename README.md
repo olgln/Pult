@@ -7,9 +7,10 @@ live status for each — working, needs you, done, error, not running — and a 
 for the selected one. Sessions live in tmux, so they keep running when the window is
 closed, and the same session can be attached from any other terminal.
 
-**Status:** early development: the window shell in its final design with placeholder
-sessions, and a real terminal attached to one development tmux session (`pult-dev`); no
-real session data yet.
+**Status:** early development. Working so far: the window in its final design, a live
+session list, a real terminal for the selected session, opening, resuming and starting
+sessions with a guard against a second copy, and `pult list`. Not yet: statuses from hooks,
+notifications, the rest of the `pult` CLI, a packaged app.
 
 ## Principles
 
@@ -26,39 +27,77 @@ Tauri 2, Rust, Svelte 5, xterm.js, tmux.
 ## Architecture
 
 ```
-crates/core/        pult-core: all session logic
-  src/model.rs      Session status model
-  src/tmux.rs       tmux through argument vectors: name checks, list/has/create owned
-                    sessions, the attach command; a handle can target a private server
-  src/dev.rs        the development session the terminal shows until real sessions arrive
+crates/core/        pult-core: all session logic, no Tauri and no UI. Dependencies point one
+                    way: launch -> sessions -> history, processes, tmux -> time, log
+  src/time.rs       the one place that parses dates and times
   src/log.rs        log lines with a local timestamp
-  src/testing.rs    test helper: a private tmux server per test (`testing` feature)
-crates/core/tests/fixtures/  sample files shared by tests; statuses.json keeps the Rust and UI
-                    status lists in sync
+  src/history/      Claude Code's session history files
+    transcript/     lenient, streaming parser of one history file into metadata
+    index/          scan of the projects folder with an on-disk cache (only changed or
+                    grown files are read again)
+  src/processes/    Claude Code's registry of running processes
+    registry/       reading the registry entries (only `<pid>.json` files are ever opened)
+    liveness/       is a registered process really alive (pid and start time must match)
+  src/tmux/         tmux through argument vectors: session names, the client handle,
+                    listing, creating owned sessions, the attach command
+  src/sessions/     the session list
+    model/          Session, Status, Place and the other values sent to the UI
+    resolve/        merging history, registry and tmux into rows: title, project,
+                    describing process, last activity
+    snapshot/       one call that reads every source and returns the list
+  src/launch/       the "never a second copy" rule: the pure decision what a click does
+                    (attach, elsewhere, start, unknown), argument vectors, finding `claude`,
+                    and the launcher that carries a start out behind a re-check
+  src/testing/      helpers shared by tests in every crate (`testing` feature): private tmux
+                    server, temp folder, fake home, fake process table, stand-in program
+crates/core/tests/fixtures/  synthetic sample files shared by tests; statuses.json keeps the
+                    Rust and UI status lists in sync
 crates/cli/         the `pult` command, a thin layer over pult-core
-src-tauri/          the desktop app: window, plugins, invoke commands that call pult-core
-  src/commands.rs   invoke handlers (thin): terminal open/write/resize/close, open a link
-  src/pty.rs        PTY lifecycle: spawn, coalesced output, queued input, resize, close
-  src/terminals.rs  the open PTYs of the window, by id
-  src/attach.rs     what the terminal attaches to and the attach client's environment
-  src/links.rs      http(s) link check and `open` with an argument vector
-  src/*_tests.rs    config guards, IPC round trips, PTY + private tmux server tests
+  src/main.rs       reads the environment, builds the context, exits with the code
+  src/cli.rs        the commands and their argument parsing
+  src/run.rs        dispatches a parsed command
+  src/commands/     one file per command (help, list)
+  src/output.rs     text formatting of a session row
+src-tauri/          the desktop app: window, plugins, and commands that call pult-core
+  src/main.rs       window bootstrap and the exit handler
+  src/app.rs        the shared state built from the environment
+  src/commands/     the IPC surface, thin: app, sessions, terminal
+  src/sessions/     the live list for the window: the feed (sends only when the list
+                    changed), opening through the launcher, and the file watcher
+                    (path filter, debounce, watched folders)
+  src/terminal/     PTYs: spawn, coalesced output, queued input, resize, close; the table
+                    of open terminals; the `tmux attach` command; link checking
+  tests/config.rs   guards on tauri.conf.json and the capabilities (CSP, no updater)
 src-tauri/icons/    app icons, generated from icon-source.svg with `tauri icon` (macOS sizes kept)
-ui/src/lib/         UI logic and types, pure and unit-tested: calls into Rust (api.ts), status
-                    and lamp mapping, grouping, search, time formatting, the folder picker,
-                    the dialog focus trap and list keys
-ui/src/lib/sessions/  the session list: the Session type and its tags and notes, the
-                    `watch_sessions` subscription, the live list state, selection and the
-                    history limit; opening the selected session (`session_open`) and the
-                    pane state; starting a new one (`session_new`): recent folders, launch
-                    options split into arguments, warnings
-ui/src/lib/terminal/  terminal logic: backend calls and output channel, xterm.js options
-                    and theme from tokens, macOS keys, links, renderer choice, resize
-                    debouncing, mounting and teardown, the pool of attached terminals
-ui/src/components/  UI views (Svelte components): Sidebar, SessionGroup, SessionRow,
-                    SessionTags, Lamp, SearchField, NewSession, Main, Header, Terminal,
-                    TerminalPlaceholder, EmptyState, NewSessionDialog
-ui/src/styles/      global CSS: tokens.css (all design tokens), fonts.css, base.css
+ui/src/App.svelte   the window shell: wires the workspace, the clock and the version into the
+                    sidebar, the main pane and the "New session" dialog
+ui/src/lib/         UI logic and types, unit-tested; dependencies point one way:
+                    components -> sessions/, terminal/ -> backend/, ui/
+  backend/          thin wrappers over Rust commands and Tauri plugins (types only from
+                    lib): app (version), sessions (`watch_sessions`, `session_open`,
+                    `session_new`), terminal (PTY open/write/resize/close, open a link),
+                    folder (the system picker)
+  sessions/         the session domain; workspace.svelte.ts wires the list, the opener and
+                    the "New session" dialog together
+    model/          the Session type, status, run state, tags and place notes, lamps
+    list/           the live list state, selection, grouping, search, the history limit
+    open/           opening the selected session, the pane state and its note
+    new/            starting a session: folders, launch options split into arguments,
+                    warnings, the dialog's form state
+  terminal/         xterm.js side: dependencies, mounting and teardown, options and theme
+                    from tokens, macOS keys, links, renderer choice, resize debouncing,
+                    the connection note, the pool of attached terminals
+  ui/               generic view helpers: shortcuts, focus trap, list keys, the clock,
+                    relative time, the version label, error text
+ui/src/components/  UI views (Svelte components), by feature, each with its test beside it
+  sidebar/          Sidebar, SearchField, SessionGroup, SessionRow, NewSessionButton
+  pane/             SessionPane (the main column), Header, PaneNote, EmptyState
+  terminal/         Terminal (one xterm.js on a tmux client), TerminalPool
+  dialogs/          NewSessionDialog and its parts: FolderList, LaunchOptions, StartNotes,
+                    DialogActions
+  shared/           pieces used across features: Modal, Lamp, SessionTags, Kbd
+ui/src/styles/      global CSS: tokens.css (all design tokens), fonts.css, base.css (resets and
+                    utility classes), controls.css (field label and dialog buttons)
 ui/src/testing/     helpers shared by UI tests (synthetic sessions, fake session watch, fake
                     xterm.js and terminal backend)
 ui/public/fonts/    bundled Onest and JetBrains Mono (OFL), with sources and checksums
@@ -66,8 +105,12 @@ scripts/            check.sh (all checks) and coverage.sh (Rust coverage)
 ```
 
 Rule: session logic (what sessions exist, their status, whether one may be started) lives
-only in `crates/core`. The app and the CLI call it and never re-implement it. Tests sit
-next to the code they cover (`#[cfg(test)]` modules, `*.test.ts` files).
+only in `crates/core`. The app and the CLI call it and never re-implement it.
+
+Conventions: one responsibility per module and short files; Rust modules are `name.rs`
+plus a `name/` folder (no `mod.rs`), with their tests in `name/tests.rs` or `name/tests/`;
+UI tests are `*.test.ts` beside the module. Everything except the window bootstrap is
+covered by tests, and `scripts/check.sh` runs them all.
 
 ## Terminal
 

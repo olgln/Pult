@@ -1,67 +1,17 @@
 // Connects an xterm.js terminal in a host element to a PTY on the Rust side, keeps its size in sync, and tears it down.
-import type { ITerminalAddon, ITerminalOptions, Terminal } from "@xterm/xterm";
-import type { TerminalConnection, TerminalHandlers } from "./backend";
+import type { TerminalConnection } from "../backend/terminal";
+import { errorText } from "../ui/errors";
 import { debounce } from "./debounce";
+import type { FitLike, TerminalDeps, XTerm } from "./deps";
 import { keyHandler } from "./keys";
 import { linkActivator } from "./links";
-import { terminalOptions, type TokenReader } from "./options";
-import { loadRenderer, type Renderer, type WebglLike } from "./renderer";
-
-/** The part of xterm.js's Terminal used here. */
-export type XTerm = Pick<
-  Terminal,
-  | "cols"
-  | "rows"
-  | "open"
-  | "loadAddon"
-  | "write"
-  | "onData"
-  | "onResize"
-  | "focus"
-  | "dispose"
-  | "attachCustomKeyEventHandler"
-  | "input"
->;
-
-export interface FitLike extends ITerminalAddon {
-  fit(): void;
-}
-
-export type TerminalState =
-  | { kind: "connecting" }
-  | { kind: "ready"; renderer: Renderer }
-  | { kind: "failed"; message: string }
-  | { kind: "detached" };
-
-/** Everything the terminal needs from outside; tests pass fakes. */
-export interface TerminalDeps {
-  createTerminal(options: ITerminalOptions): XTerm;
-  createFit(): FitLike;
-  createLinks(activate: (event: MouseEvent, uri: string) => void): ITerminalAddon;
-  createWebgl(): WebglLike;
-  open(
-    tmuxSession: string,
-    cols: number,
-    rows: number,
-    handlers: TerminalHandlers,
-  ): Promise<TerminalConnection>;
-  openLink(url: string): Promise<void>;
-  /** Calls `onResize` when `element` changes size; returns the function that stops it. */
-  observeResize(element: HTMLElement, onResize: () => void): () => void;
-  /** Resolves when the terminal font is loaded, so xterm.js measures the right cell size. */
-  fontsReady(): Promise<unknown>;
-  tokens: TokenReader;
-  onState(state: TerminalState): void;
-}
+import { terminalOptions } from "./options";
+import { loadRenderer } from "./renderer";
 
 /** Window drags fire many resize callbacks; the PTY is resized once they pause. */
 export const RESIZE_DEBOUNCE_MS = 50;
 
 const ignore = () => undefined;
-
-export function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 /** A mounted terminal: shown again after being hidden, or torn down. */
 export interface MountedTerminal {

@@ -1,8 +1,8 @@
 // Test helpers: a fake xterm.js terminal, fake addons and a fake backend for the terminal pane (jsdom cannot render xterm.js).
 import type { IDisposable, ITerminalAddon, ITerminalOptions } from "@xterm/xterm";
 import { vi } from "vitest";
-import type { TerminalConnection, TerminalHandlers } from "../lib/terminal/backend";
-import type { FitLike, TerminalDeps, TerminalState, XTerm } from "../lib/terminal/mount";
+import type { TerminalConnection, TerminalHandlers } from "../lib/backend/terminal";
+import type { FitLike, TerminalDeps, TerminalState, XTerm } from "../lib/terminal/deps";
 import type { WebglLike } from "../lib/terminal/renderer";
 
 type Listener<T> = (value: T) => void;

@@ -25,11 +25,25 @@ describe("Header", () => {
   });
 
   it("shows only the project without a branch, and the tag of a foreign session", () => {
-    const session = makeSession({ branch: null, place: "background", project: "infra" });
+    const session = makeSession({ branch: null, place: "terminal", project: "docs-site" });
     const { container } = render(Header, { session, now: NOW });
-    expect(container.querySelector(".meta")!.textContent).toContain("infra");
+    expect(container.querySelector(".meta")!.textContent).toContain("docs-site");
     expect(container.querySelector(".meta")!.textContent).not.toContain("branch");
     expect(container.querySelector(".tag")!.textContent).toBe("Elsewhere");
+  });
+
+  it("hides a detached HEAD", () => {
+    const { container } = render(Header, { session: makeSession({ branch: "HEAD" }), now: NOW });
+    expect(container.querySelector(".meta")!.textContent).not.toContain("branch");
+  });
+
+  it("says Unknown, in grey, when Pult cannot tell whether the session runs", () => {
+    const session = makeSession({ liveness: "unknown", place: null, since: NOW - 60_000 });
+    const { container } = render(Header, { session, now: NOW });
+    const state = container.querySelector(".state")!;
+    expect(state.textContent).toBe("Unknown · 1 min");
+    expect(state.classList.contains("state--unknown")).toBe(true);
+    expect(container.querySelector(".tag")!.textContent).toBe("Unknown");
   });
 
   it("puts the error text of a failed session in the state's tooltip", () => {

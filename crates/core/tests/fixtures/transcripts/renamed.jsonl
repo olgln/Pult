@@ -1,0 +1,10 @@
+{"type":"mode","mode":"normal","sessionId":"7c1d9e3a-5b2f-4a6c-8e0d-3f5a7c9e1b42"}
+{"parentUuid":null,"isSidechain":false,"userType":"external","cwd":"/home/dev/acme-api","sessionId":"7c1d9e3a-5b2f-4a6c-8e0d-3f5a7c9e1b42","version":"2.9.0","gitBranch":"main","entrypoint":"cli","type":"user","message":{"role":"user","content":"Add a CSV export to the billing page"},"uuid":"1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d","timestamp":"2026-04-02T14:00:00.000Z","origin":{"kind":"human"},"promptSource":"typed","turnOrigin":"human"}
+{"type":"ai-title","aiTitle":"Billing CSV export","sessionId":"7c1d9e3a-5b2f-4a6c-8e0d-3f5a7c9e1b42"}
+{"parentUuid":"1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d","isSidechain":false,"userType":"external","cwd":"/home/dev/acme-api","sessionId":"7c1d9e3a-5b2f-4a6c-8e0d-3f5a7c9e1b42","version":"2.9.0","gitBranch":"main","entrypoint":"cli","type":"user","message":{"role":"user","content":"<command-name>/rename</command-name>\n<command-message>rename</command-message>\n<command-args>billing export</command-args>"},"uuid":"2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e","timestamp":"2026-04-02T14:05:00.000Z"}
+{"type":"custom-title","customTitle":"billing export","sessionId":"7c1d9e3a-5b2f-4a6c-8e0d-3f5a7c9e1b42"}
+{"type":"worktree-state","worktreeSession":{"worktreePath":"/home/dev/acme-api-export","worktreeBranch":"feature/csv-export"},"sessionId":"7c1d9e3a-5b2f-4a6c-8e0d-3f5a7c9e1b42"}
+{"type":"relocated","relocatedCwd":"/home/dev/acme-api-export","sessionId":"7c1d9e3a-5b2f-4a6c-8e0d-3f5a7c9e1b42"}
+{"parentUuid":"2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e","isSidechain":false,"userType":"external","cwd":"/home/dev/acme-api-export","sessionId":"7c1d9e3a-5b2f-4a6c-8e0d-3f5a7c9e1b42","version":"2.9.0","gitBranch":"feature/csv-export","entrypoint":"cli","type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Export added."}]},"uuid":"3c4d5e6f-7a8b-4c9d-0e1f-2a3b4c5d6e7f","timestamp":"2026-04-02T14:30:00.000Z"}
+{"type":"custom-title","customTitle":"acme billing export","sessionId":"7c1d9e3a-5b2f-4a6c-8e0d-3f5a7c9e1b42"}
+{"type":"ai-title","aiTitle":"Add CSV export to billing","sessionId":"7c1d9e3a-5b2f-4a6c-8e0d-3f5a7c9e1b42"}

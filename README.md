@@ -45,16 +45,19 @@ src-tauri/          the desktop app: window, plugins, invoke commands that call 
   src/*_tests.rs    config guards, IPC round trips, PTY + private tmux server tests
 src-tauri/icons/    app icons, generated from icon-source.svg with `tauri icon` (macOS sizes kept)
 ui/src/lib/         UI logic and types, pure and unit-tested: calls into Rust (api.ts), status
-                    and lamp mapping, grouping, search, time formatting; sample.ts is
-                    placeholder data until the real session list arrives
+                    and lamp mapping, grouping, search, time formatting
+ui/src/lib/sessions/  the session list: the Session type and its tags and notes, the
+                    `watch_sessions` subscription, the live list state, selection and the
+                    history limit
 ui/src/lib/terminal/  terminal logic: backend calls and output channel, xterm.js options
                     and theme from tokens, macOS keys, links, renderer choice, resize
                     debouncing, mounting and teardown
-ui/src/components/  UI views (Svelte components): Sidebar, SessionGroup, SessionRow, Lamp,
-                    SearchField, NewSession, Main, Header, Terminal, TerminalPlaceholder,
-                    EmptyState
+ui/src/components/  UI views (Svelte components): Sidebar, SessionGroup, SessionRow,
+                    SessionTags, Lamp, SearchField, NewSession, Main, Header, Terminal,
+                    TerminalPlaceholder, EmptyState
 ui/src/styles/      global CSS: tokens.css (all design tokens), fonts.css, base.css
-ui/src/testing/     helpers shared by UI tests (sample sessions, fake xterm.js and backend)
+ui/src/testing/     helpers shared by UI tests (synthetic sessions, fake session watch, fake
+                    xterm.js and terminal backend)
 ui/public/fonts/    bundled Onest and JetBrains Mono (OFL), with sources and checksums
 scripts/            check.sh (all checks) and coverage.sh (Rust coverage)
 ```

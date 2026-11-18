@@ -51,4 +51,9 @@ describe("Main", () => {
     expect(screen.getByRole("main").textContent).toContain("Select a session on the left.");
     expect(screen.queryByRole("heading")).toBeNull();
   });
+
+  it("passes the list state to the empty state", () => {
+    render(Main, { session: null, now: NOW, hasSessions: false, listState: "unavailable" });
+    expect(screen.getByRole("main").textContent).toContain("not available here");
+  });
 });

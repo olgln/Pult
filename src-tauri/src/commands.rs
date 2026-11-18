@@ -13,7 +13,9 @@ use tauri::ipc::{Channel, InvokeResponseBody};
 use crate::attach::Attach;
 use crate::links;
 use crate::pty::{PtyEvent, TermSize};
+use crate::sessions::SessionFeed;
 use crate::terminals::Terminals;
+use pult_core::model::Session;
 
 /// Every command the UI may invoke.
 pub fn handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static
@@ -25,6 +27,7 @@ pub fn handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + 
         terminal_resize,
         terminal_close,
         open_link,
+        watch_sessions,
     ]
 }
 
@@ -119,6 +122,14 @@ pub fn open_link(url: String) -> Result<(), String> {
         log(format!("link: {e}"));
         e.to_string()
     })
+}
+
+/// Sends the session list on `on_change` at once and again whenever it changes. A later
+/// call (a reloaded window) replaces the channel.
+#[tauri::command(async)]
+pub fn watch_sessions(feed: State<'_, SessionFeed>, on_change: Channel<Vec<Session>>) {
+    let count = feed.subscribe(Box::new(move |list| on_change.send(list.to_vec()).is_ok()));
+    log(format!("sessions: watching, {count} session(s) sent"));
 }
 
 #[cfg(test)]

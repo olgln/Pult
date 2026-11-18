@@ -14,4 +14,14 @@ describe("EmptyState", () => {
     render(EmptyState, { hasSessions: false });
     expect(screen.getByText("No sessions yet. Start one — pick a project folder.")).toBeTruthy();
   });
+
+  it("stays quiet while the list loads", () => {
+    const { container } = render(EmptyState, { hasSessions: false, listState: "loading" });
+    expect(container.querySelector("p")).toBeNull();
+  });
+
+  it("says when the session list is not available", () => {
+    render(EmptyState, { hasSessions: false, listState: "unavailable" });
+    expect(screen.getByText(/session list is not available here/)).toBeTruthy();
+  });
 });

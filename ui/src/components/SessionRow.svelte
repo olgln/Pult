@@ -1,8 +1,9 @@
-<!-- One session in the list: lamp, title, tag and time; for a working session, the "doing" line below. -->
+<!-- One session in the list: lamp, title, tags and time; for a working session, the "doing" line below. -->
 <script lang="ts">
   import Lamp from "./Lamp.svelte";
+  import SessionTags from "./SessionTags.svelte";
   import { glowLevel } from "../lib/lamp";
-  import { placeTag, type Session } from "../lib/session";
+  import { runState, waitsForYou, type Session } from "../lib/sessions/session";
   import { relativeTime } from "../lib/time";
 
   let {
@@ -17,7 +18,7 @@
     onselect: (id: string) => void;
   } = $props();
 
-  const tag = $derived(placeTag(session.place));
+  const run = $derived(runState(session));
   const glow = $derived(glowLevel(session.status, session.since, now));
 </script>
 
@@ -25,15 +26,18 @@
   type="button"
   class="row"
   class:selected
-  class:waiting={session.status === "needs_you"}
-  class:off={session.status === "not_running"}
+  class:waiting={waitsForYou(session)}
+  class:off={run === "stopped"}
+  class:unknown={run === "unknown"}
   aria-current={selected ? "true" : undefined}
   onclick={() => onselect(session.id)}
 >
-  <span class="lamp-cell"><Lamp status={session.status} {glow} detail={session.error} /></span>
+  <span class="lamp-cell">
+    <Lamp status={session.status} {glow} detail={session.error} unknown={run === "unknown"} />
+  </span>
   <span class="name">{session.title}</span>
   <span class="trail">
-    {#if tag}<span class="tag">{tag}</span>{/if}
+    <SessionTags {session} />
     <time class="time numeric" datetime={new Date(session.since).toISOString()}
       >{relativeTime(session.since, now)}</time
     >
@@ -76,8 +80,13 @@
     text-overflow: ellipsis;
   }
 
-  .off .name {
+  .off .name,
+  .unknown .name {
     color: var(--color-muted);
+  }
+
+  .unknown .name {
+    font-style: italic;
   }
 
   .trail {
@@ -93,14 +102,6 @@
 
   .waiting .time {
     color: var(--color-amber);
-  }
-
-  .tag {
-    font-size: var(--text-xs);
-    color: var(--color-muted);
-    border: 1px solid var(--color-line);
-    border-radius: var(--radius-tag);
-    padding: 0 5px;
   }
 
   .doing {

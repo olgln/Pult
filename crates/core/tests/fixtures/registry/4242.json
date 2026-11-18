@@ -1,0 +1,16 @@
+{
+  "pid": 4242,
+  "sessionId": "00000000-0000-4000-8000-000000004242",
+  "cwd": "/tmp/example-project",
+  "startedAt": 1700000000000,
+  "procStart": "Tue Nov 14 22:13:20 2023",
+  "version": "9.9.9",
+  "kind": "interactive",
+  "entrypoint": "cli",
+  "tmux": "work:@3.%7",
+  "name": "example-project",
+  "status": "idle",
+  "updatedAt": 1700000500000,
+  "statusUpdatedAt": 1700000400000,
+  "someFutureField": {"nested": [1, 2, 3]}
+}

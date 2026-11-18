@@ -1,6 +1,5 @@
 // Orders the session list: the "Needs you" block on top, then one group per project.
-import type { Session } from "./session";
-import { isLive } from "./status";
+import { runState, waitsForYou, type RunState, type Session } from "./sessions/session";
 
 export interface ProjectGroup {
   project: string;
@@ -19,19 +18,21 @@ const byName = (a: string, b: string) =>
 
 /** Sessions that wait for the user, the longest waiting first. */
 export function needsYou(sessions: readonly Session[]): Session[] {
-  return sessions.filter((s) => s.status === "needs_you").sort((a, b) => a.since - b.since);
+  return sessions.filter(waitsForYou).sort((a, b) => a.since - b.since);
 }
+
+const TIERS: Record<RunState, number> = { live: 0, unknown: 1, stopped: 2 };
 
 /**
  * Order inside a project, chosen so that live lamps keep their place while statuses
- * change: live sessions first, by title; then sessions that are not running, the most
- * recently active first.
+ * change: live sessions first, by title; then sessions whose liveness is unknown, by
+ * title; then sessions that are not running, the most recently active first.
  */
 export function compareInProject(a: Session, b: Session): number {
-  const liveA = isLive(a.status);
-  const liveB = isLive(b.status);
-  if (liveA !== liveB) return liveA ? -1 : 1;
-  if (liveA) return byName(a.title, b.title) || byName(a.id, b.id);
+  const tierA = runState(a);
+  const tierB = runState(b);
+  if (tierA !== tierB) return TIERS[tierA] - TIERS[tierB];
+  if (tierA !== "stopped") return byName(a.title, b.title) || byName(a.id, b.id);
   return b.since - a.since || byName(a.id, b.id);
 }
 
@@ -39,7 +40,7 @@ export function compareInProject(a: Session, b: Session): number {
 export function projectGroups(sessions: readonly Session[]): ProjectGroup[] {
   const groups = new Map<string, Session[]>();
   for (const session of sessions) {
-    if (session.status === "needs_you") continue;
+    if (waitsForYou(session)) continue;
     const list = groups.get(session.project) ?? [];
     list.push(session);
     groups.set(session.project, list);

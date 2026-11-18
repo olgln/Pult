@@ -1,7 +1,8 @@
-<!-- A titled block of session rows with a count: the "Needs you" block or one project. -->
+<!-- A titled block of session rows with a count: the "Needs you" block or one project, optionally with the history limit and its "Show all" button. -->
 <script lang="ts">
   import SessionRow from "./SessionRow.svelte";
-  import type { Session } from "../lib/session";
+  import { limitHistory } from "../lib/sessions/history";
+  import type { Session } from "../lib/sessions/session";
 
   let {
     title,
@@ -10,6 +11,7 @@
     selectedId,
     onselect,
     waiting = false,
+    limited = false,
   }: {
     title: string;
     sessions: Session[];
@@ -18,23 +20,39 @@
     onselect: (id: string) => void;
     /** Styles the block as "Needs you" (amber heading). */
     waiting?: boolean;
+    /** Shows only the latest sessions that are not running until "Show all" is pressed. */
+    limited?: boolean;
   } = $props();
 
-  const headingId = $props.id();
+  const id = $props.id();
+  let expanded = $state(false);
+
+  const cut = $derived(limitHistory(sessions, selectedId));
+  const rows = $derived(limited && !expanded ? cut.shown : sessions);
 </script>
 
-<section class="group" class:waiting aria-labelledby={headingId}>
+<section class="group" class:waiting aria-labelledby={`${id}-head`}>
   <h2 class="head">
-    <span id={headingId}>{title}</span>
+    <span id={`${id}-head`}>{title}</span>
     <span class="count numeric">{sessions.length}</span>
   </h2>
-  <ul>
-    {#each sessions as session (session.id)}
+  <ul id={`${id}-list`}>
+    {#each rows as session (session.id)}
       <li>
         <SessionRow {session} {now} selected={session.id === selectedId} {onselect} />
       </li>
     {/each}
   </ul>
+  {#if limited && cut.hidden > 0}
+    <button
+      type="button"
+      class="more"
+      aria-expanded={expanded}
+      aria-controls={`${id}-list`}
+      onclick={() => (expanded = !expanded)}
+      >{expanded ? "Show fewer" : `Show all (${sessions.length})`}</button
+    >
+  {/if}
 </section>
 
 <style>
@@ -58,5 +76,18 @@
 
   .count {
     font-weight: var(--weight-medium);
+  }
+
+  .more {
+    margin-top: 2px;
+    padding: 3px var(--space-2);
+    border-radius: var(--radius-row);
+    font-size: var(--text-sm);
+    color: var(--color-muted);
+  }
+
+  .more:hover {
+    background: var(--color-hover);
+    color: inherit;
   }
 </style>

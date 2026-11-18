@@ -13,12 +13,22 @@ use pult_core::testing::PrivateServer;
 
 use crate::attach::Attach;
 use crate::commands;
+use crate::sessions::SessionFeed;
 use crate::terminals::Terminals;
+use crate::test_support::TempHome;
 
 fn window(attach: Attach) -> (tauri::App<MockRuntime>, WebviewWindow<MockRuntime>) {
+    window_with(attach, SessionFeed::new(TempHome::empty().paths(), None))
+}
+
+fn window_with(
+    attach: Attach,
+    feed: SessionFeed,
+) -> (tauri::App<MockRuntime>, WebviewWindow<MockRuntime>) {
     let app = mock_builder()
         .manage(attach)
         .manage(Terminals::default())
+        .manage(feed)
         .invoke_handler(commands::handler())
         .build(mock_context(noop_assets()))
         .expect("mock app");
@@ -101,6 +111,8 @@ fn unknown_commands_and_bad_arguments_are_refused() {
     assert!(invoke(&w, "terminal_open", json!({ "rows": 24 })).is_err());
     assert!(invoke(&w, "terminal_open", json!({ "cols": 80, "rows": 24 })).is_err());
     assert!(invoke(&w, "open_link", json!({})).is_err());
+    assert!(invoke(&w, "watch_sessions", json!({})).is_err());
+    assert!(invoke(&w, "watch_sessions", json!({ "onChange": 7 })).is_err());
     assert!(invoke(&w, "terminal_open", json!({ "cols": 80 })).is_err());
     assert!(
         invoke(
@@ -110,4 +122,31 @@ fn unknown_commands_and_bad_arguments_are_refused() {
         )
         .is_err()
     );
+}
+
+#[test]
+fn watch_sessions_subscribes_the_channel_and_a_later_call_replaces_it() {
+    let home = TempHome::with_fixtures();
+    let feed = SessionFeed::new(home.paths(), None);
+    let (_app, w) = window_with(
+        Attach {
+            tmux: pult_core::tmux::Tmux::new("/nonexistent/tmux"),
+            home: "/".into(),
+        },
+        feed.clone(),
+    );
+    assert!(!feed.refresh(), "no subscriber before the call");
+    assert_eq!(
+        invoke(&w, "watch_sessions", json!({ "onChange": "__CHANNEL__:7" })),
+        Ok(Value::Null)
+    );
+    assert!(!feed.refresh(), "unchanged since the first list");
+    home.append_to_transcript();
+    assert!(feed.refresh(), "a changed list goes to the channel");
+
+    assert_eq!(
+        invoke(&w, "watch_sessions", json!({ "onChange": "__CHANNEL__:8" })),
+        Ok(Value::Null)
+    );
+    assert!(!feed.refresh());
 }

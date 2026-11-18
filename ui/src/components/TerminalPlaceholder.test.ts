@@ -16,6 +16,11 @@ describe("TerminalPlaceholder", () => {
     expect(screen.getByRole("region").textContent).toContain("Background job.");
   });
 
+  it("explains why a session of unknown liveness is not opened", () => {
+    render(TerminalPlaceholder, { session: makeSession({ liveness: "unknown", place: null }) });
+    expect(screen.getByRole("region").textContent).toContain("could not tell");
+  });
+
   it("has a general note for sessions that can be opened", () => {
     render(TerminalPlaceholder, { session: makeSession({ place: "pult" }) });
     expect(screen.getByRole("region").textContent).toContain("cannot be shown here");

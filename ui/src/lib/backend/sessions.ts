@@ -1,4 +1,4 @@
-// Session calls into the Rust side: the `watch_sessions` list stream, `session_open`, `session_new`, `session_seen`, `session_rename` and `session_archive`.
+// Session calls into the Rust side: the `watch_sessions` list stream, `session_open`, `session_new`, `session_seen`, `session_rename`, `session_archive` and `session_remove`.
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type { Session } from "../sessions/model/session";
 
@@ -63,4 +63,13 @@ export function renameSession(id: string, title: string): Promise<void> {
  */
 export function archiveSession(id: string, archived: boolean): Promise<void> {
   return invoke<void>("session_archive", { id, archived });
+}
+
+/**
+ * Removes session `id`'s background job from Claude Code (its worktree too, when that is
+ * safe); the conversation is kept. Resolves to what was done; the backend then sends the
+ * changed list. Rejects with a message when it could not be removed.
+ */
+export function removeSession(id: string): Promise<string> {
+  return invoke<string>("session_remove", { id });
 }

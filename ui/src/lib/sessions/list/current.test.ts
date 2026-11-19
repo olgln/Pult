@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { historyCount, isCurrent } from "./current";
 import { makeSession, stoppedSession } from "../../../testing/session";
 
-const job = { state: "done", summary: null } as const;
+const job = { id: "0c3f563e", state: "done", summary: null } as const;
 
 describe("isCurrent", () => {
   it("holds for a live session and one whose liveness is unknown", () => {

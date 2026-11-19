@@ -13,7 +13,8 @@ export interface Notice {
 /** How long a notice stays. */
 export const NOTICE_MS = 6000;
 
-const timeout: Schedule = (run, ms) => {
+/** `setTimeout` as a `Schedule`. */
+export const timeout: Schedule = (run, ms) => {
   const timer = setTimeout(run, ms);
   return () => clearTimeout(timer);
 };

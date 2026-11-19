@@ -1,4 +1,4 @@
-// The window's sessions: the live list and the sidebar's view of it, the opener, "Open in VS Code", rename and archive with their header notice, explicit and automatic selections, the session shortcuts, the "New session" and settings dialogs, the preferences, seen turns and "needs you" notifications.
+// The window's sessions: the live list and the sidebar's view of it, the opener, "Open in VS Code", rename, archive and remove with their header notice, explicit and automatic selections, the session shortcuts, the "New session" and settings dialogs, the preferences, seen turns and "needs you" notifications.
 import { untrack } from "svelte";
 import { notify, type Notify } from "../backend/notify";
 import { archiveSession, markSeen, newSession, type Opened } from "../backend/sessions";
@@ -8,6 +8,7 @@ import { Preferences } from "../ui/prefs.svelte";
 import type { Shortcut } from "../ui/shortcuts";
 import { archiveAction, type Archive } from "./labels/archive";
 import { TitleRenamer, type Rename } from "./labels/rename.svelte";
+import { SessionRemover, type Remove } from "./labels/remover.svelte";
 import { alertText, newlyWaiting } from "./list/alerts";
 import { nextForYou } from "./list/grouping";
 import { SessionList } from "./list/list.svelte";
@@ -32,6 +33,7 @@ export interface WorkspaceParts {
   openInEditor: OpenInEditor;
   rename: Rename;
   archive: Archive;
+  remove: Remove;
   prefs: Preferences;
 }
 
@@ -50,6 +52,8 @@ export class Workspace {
   readonly editor: EditorOpener;
   /** The title field in the header of the selected session. */
   readonly renamer: TitleRenamer;
+  /** "Remove" (and its confirming click) in the header of a background-job session. */
+  readonly remover: SessionRemover;
   /** The "New session" dialog is open. */
   creating = $state(false);
   /** The settings dialog is open. */
@@ -69,8 +73,8 @@ export class Workspace {
   #previous: readonly Session[] | null = null;
 
   /**
-   * Create it while a component initialises: its effects follow the selection, the window
-   * focus and the list for the component's lifetime. Call `connect()` once the window mounts.
+   * Create it while a component initialises: its effects follow the selection, the focus and
+   * the list for the component's lifetime. Call `connect()` once the window mounts.
    */
   constructor(parts: Partial<WorkspaceParts> = {}) {
     this.prefs = parts.prefs ?? new Preferences();
@@ -80,6 +84,7 @@ export class Workspace {
     this.notice = new HeaderNotice();
     this.editor = new EditorOpener(this.notice, parts.openInEditor);
     this.renamer = new TitleRenamer(this.notice, parts.rename);
+    this.remover = new SessionRemover(this.notice, parts.remove);
     this.#create = parts.create ?? newSession;
     this.#markSeen = parts.seen ?? markSeen;
     this.#notify = parts.alert ?? notify;
@@ -119,12 +124,13 @@ export class Workspace {
       untrack(() => this.opener.select(selected, false));
     });
 
-    // A notice belongs to the session it was made for; a title field closes with another selection.
+    // A notice belongs to the session it was made for; a title field and a confirm close with another selection.
     $effect(() => {
       const id = this.list.selectedId;
       untrack(() => {
         this.notice.select(id);
         this.renamer.cancel();
+        this.remover.disarm();
       });
     });
 
@@ -189,9 +195,8 @@ export class Workspace {
 
   /**
    * ⌘N opens the "New session" dialog, ⌘, the settings; ⌘1 … ⌘9 open the row at that place
-   * in the sidebar's order, ⌘0 the listed session that waits longest (`nextForYou`). Nothing
-   * happens when there is no such row.
-   * ⌘K (`search`) belongs to the sidebar.
+   * in the sidebar's order, ⌘0 the listed session that waits longest (`nextForYou`); nothing
+   * happens without such a row. ⌘K (`search`) belongs to the sidebar.
    */
   shortcut(shortcut: Exclude<Shortcut, { kind: "search" }>): void {
     if (shortcut.kind === "new") {
@@ -220,9 +225,8 @@ export class Workspace {
   }
 
   /**
-   * "Archive" / "Unarchive" of session `id`, from the header or its row; it does not select
-   * the session. Ignored while it may not be archived or is not in the list. The backend sends the
-   * changed list; a failure goes to the header notice (shown while `id` is selected).
+   * "Archive" / "Unarchive" of session `id`, from the header or its row, without selecting it;
+   * ignored while it may not be archived or is unlisted. A failure goes to the header notice.
    */
   async toggleArchiveOf(id: string): Promise<void> {
     const session = this.list.sessions.find((s) => s.id === id);

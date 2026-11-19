@@ -103,7 +103,7 @@ describe("visibleList and visibleOrder with history shown", () => {
       id: "job",
       project: "acme-api",
       since: NOW - 60 * MIN,
-      job: { state: "done", summary: null },
+      job: { id: "0c3f563e", state: "done", summary: null },
     });
     const list = visibleList([...sessions, job], withHistory({ historyLimit: 1 }));
     expect(ids(list.projects[0]!.rows)).toEqual(["busy", "old0", "job"]);
@@ -112,7 +112,7 @@ describe("visibleList and visibleOrder with history shown", () => {
 });
 
 describe("visibleList with history hidden", () => {
-  const job = { state: "working", summary: "Nightly report" } as const;
+  const job = { id: "0c3f563e", state: "working", summary: "Nightly report" } as const;
   const current = [
     ...sessions,
     stoppedSession({ id: "bg", title: "Background", project: "acme-api", since: NOW - 30 * MIN, job }),

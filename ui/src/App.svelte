@@ -72,6 +72,8 @@
     onopen={() => opener.open()}
     onopenineditor={() => workspace.openInEditor()}
     onarchive={() => void workspace.toggleArchive()}
+    onremove={() => void workspace.remover.click(list.selected)}
+    removeArmed={workspace.remover.armed}
     onended={(key) => opener.ended(key)}
     terminalPrefs={prefs.current}
   />

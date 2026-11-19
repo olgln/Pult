@@ -74,6 +74,18 @@ describe("SessionPane", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
+  it("wires Remove and shows Confirm remove only for the armed session", async () => {
+    const onremove = vi.fn();
+    const job = { id: "0c3f563e", state: "done", summary: null } as const;
+    const { rerender } = setup({ session: stoppedSession({ job }), onremove });
+    await fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    expect(onremove).toHaveBeenCalledOnce();
+    await rerender({ removeArmed: "other" });
+    expect(screen.queryByRole("button", { name: "Confirm remove" })).toBeNull();
+    await rerender({ removeArmed: "s1" });
+    expect(screen.getByRole("button", { name: "Confirm remove" })).toBeTruthy();
+  });
+
   it("offers to open a session that was not opened automatically", async () => {
     const { onopen } = setup({ session: stoppedSession(), pane: { kind: "idle", id: "s1" } });
     expect(terminal().textContent).toContain("Not running.");

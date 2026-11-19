@@ -24,7 +24,7 @@ describe("limitHistory", () => {
       makeSession({ id: "live" }),
       makeSession({ id: "unknown", liveness: "unknown", place: null }),
       // Stopped, but with a background-job record: current, never cut.
-      stoppedSession({ id: "job", since: NOW - 20 * MIN, job: { state: "done", summary: null } }),
+      stoppedSession({ id: "job", since: NOW - 20 * MIN, job: { id: "0c3f563e", state: "done", summary: null } }),
       stoppedSession({ id: "older", since: NOW - 5 * MIN }),
       stoppedSession({ id: "newest", since: NOW }),
       stoppedSession({ id: "oldest", since: NOW - 9 * MIN }),

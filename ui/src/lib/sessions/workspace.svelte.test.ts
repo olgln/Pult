@@ -1,10 +1,11 @@
-// Tests for the window's sessions: automatic and explicit opens, "Open in VS Code", rename and archive for the selection or any row, the session shortcuts, starting a new session and selecting its row once listed, seen turns, notifications, the preferences and the settings dialog.
+// Tests for the window's sessions: automatic and explicit opens, "Open in VS Code", rename and archive for the selection or any row, remove with its confirming click, the session shortcuts, starting a new session and selecting its row once listed, seen turns, notifications, the preferences and the settings dialog.
 import { flushSync } from "svelte";
 import { describe, expect, it, vi } from "vitest";
 import type { Opened } from "../backend/sessions";
 import { SessionList } from "./list/list.svelte";
 import type { Archive } from "./labels/archive";
 import type { Rename } from "./labels/rename.svelte";
+import type { Remove } from "./labels/remover.svelte";
 import type { OpenInEditor } from "./open/editor";
 import { SessionOpener } from "./open/opener.svelte";
 import { Workspace, type MarkSeen, type NewSession } from "./workspace.svelte";
@@ -28,6 +29,7 @@ function setup() {
   const openInEditor = vi.fn<OpenInEditor>(() => Promise.resolve({ copied: null }));
   const rename = vi.fn<Rename>(() => Promise.resolve());
   const archive = vi.fn<Archive>(() => Promise.resolve());
+  const remove = vi.fn<Remove>(() => Promise.resolve("Session removed"));
   const getPrefs = vi.fn(() => Promise.resolve<Prefs>({ ...DEFAULT_PREFS, historyPerProject: 2 }));
   const setPrefs = vi.fn((next: Prefs) => Promise.resolve(next));
   const prefs = new Preferences({ get: getPrefs, set: setPrefs });
@@ -42,12 +44,13 @@ function setup() {
       openInEditor,
       rename,
       archive,
+      remove,
       prefs,
     });
   });
   flushSync(); // the effects, the focus listeners among them, are set up
   workspace!.list.start();
-  const mocks = { open, create, markSeen, notify, openInEditor, rename, archive, getPrefs, setPrefs };
+  const mocks = { open, create, markSeen, notify, openInEditor, rename, archive, remove, getPrefs, setPrefs };
   return { backend, ...mocks, workspace: workspace!, stop };
 }
 
@@ -153,6 +156,40 @@ describe("Workspace", () => {
         text: "Cannot rename the session: disk full",
         error: true,
       });
+      stop();
+    });
+  });
+
+  describe("remove", () => {
+    const job = { id: "0c3f563e", state: "done", summary: null } as const;
+    const bg = stoppedSession({ id: "bg", job });
+
+    it("removes the selected job session on the second click and shows the message", async () => {
+      const { backend, remove, workspace, stop } = setup();
+      backend.push([bg, stoppedSession({ id: "other", job })]);
+      workspace.choose("bg");
+      flushSync();
+      await workspace.remover.click(workspace.list.selected);
+      expect(workspace.remover.armed).toBe("bg");
+      await workspace.remover.click(workspace.list.selected);
+      expect(remove).toHaveBeenCalledExactlyOnceWith("bg");
+      expect(workspace.notice.shown).toEqual({ id: "bg", text: "Session removed", error: false });
+      stop();
+    });
+
+    it("asks again after the selection changed", async () => {
+      const { backend, remove, workspace, stop } = setup();
+      backend.push([bg, stoppedSession({ id: "other", job })]);
+      workspace.choose("bg");
+      flushSync();
+      await workspace.remover.click(workspace.list.selected);
+      workspace.choose("other");
+      flushSync();
+      expect(workspace.remover.armed).toBeNull();
+      workspace.choose("bg");
+      flushSync();
+      await workspace.remover.click(workspace.list.selected);
+      expect(remove).not.toHaveBeenCalled();
       stop();
     });
   });

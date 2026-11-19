@@ -1,4 +1,4 @@
-// Tests for the session command wrappers against Tauri's IPC mock: watch_sessions, session_open, session_new, session_seen, session_rename, session_archive.
+// Tests for the session command wrappers against Tauri's IPC mock: watch_sessions, session_open, session_new, session_seen, session_rename, session_archive, session_remove.
 import { Channel } from "@tauri-apps/api/core";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -7,6 +7,7 @@ import {
   markSeen,
   newSession,
   openSession,
+  removeSession,
   renameSession,
   watchSessions,
   type Opened,
@@ -160,5 +161,24 @@ describe("archiveSession", () => {
       throw "Cannot archive the session: disk full";
     });
     await expect(archiveSession("s1", true)).rejects.toBe("Cannot archive the session: disk full");
+  });
+});
+
+describe("removeSession", () => {
+  it("invokes session_remove with the id and resolves to the backend's message", async () => {
+    const calls: [string, unknown][] = [];
+    mockIPC((cmd, args) => {
+      calls.push([cmd, args]);
+      return "Session removed";
+    });
+    await expect(removeSession("s1")).resolves.toBe("Session removed");
+    expect(calls).toEqual([["session_remove", { id: "s1" }]]);
+  });
+
+  it("passes the backend's error through", async () => {
+    mockIPC(() => {
+      throw "claude rm failed: no such job";
+    });
+    await expect(removeSession("s1")).rejects.toBe("claude rm failed: no such job");
   });
 });

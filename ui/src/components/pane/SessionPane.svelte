@@ -1,4 +1,4 @@
-<!-- Right column: the selected session's header (with its notice, rename and archive) and its pooled terminal (or a note in its place), a new session's terminal, or the empty state. -->
+<!-- Right column: the selected session's header (with its notice, rename, archive and remove) and its pooled terminal (or a note in its place), a new session's terminal, or the empty state. -->
 <script lang="ts">
   import EmptyState from "./EmptyState.svelte";
   import Header from "./Header.svelte";
@@ -24,6 +24,8 @@
     onopen,
     onopenineditor,
     onarchive,
+    onremove,
+    removeArmed = null,
     onended,
     terminalPrefs,
     terminalDeps,
@@ -46,6 +48,10 @@
     onopenineditor?: () => void;
     /** "Archive" / "Unarchive" in the header; disabled without it. */
     onarchive?: () => void;
+    /** "Remove" / "Confirm remove" in the header of a background-job session. */
+    onremove?: () => void;
+    /** The session whose "Remove" waits for the confirming click, if any. */
+    removeArmed?: string | null;
     /** A pooled terminal ended or could not open. */
     onended: (key: number) => void;
     /** The terminal settings ("Option key is Meta", renderer). */
@@ -60,7 +66,16 @@
 
 <main class="main">
   {#if session}
-    <Header {session} {now} notice={shown} {renamer} {onopenineditor} {onarchive} />
+    <Header
+      {session}
+      {now}
+      notice={shown}
+      {renamer}
+      {onopenineditor}
+      {onarchive}
+      {onremove}
+      removing={removeArmed === session.id}
+    />
     {#if note}
       <PaneNote {note} onaction={onopen} />
     {/if}

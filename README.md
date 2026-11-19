@@ -11,8 +11,9 @@ closed, and the same session can be attached from any other terminal.
 session list, a real terminal for the selected session, opening, resuming and starting
 sessions with a guard against a second copy, statuses from Claude Code hooks (needs you,
 done, error, what a session is doing), notifications, a warning when a conversation is
-started a second time, "Open in VS Code", and the `pult` command (list, attach, new and a
-picker). Not yet: a packaged app.
+started a second time, "Open in VS Code", keyboard shortcuts, renaming and archiving
+sessions, a settings dialog, and the `pult` command (list, attach, new and a picker). Not
+yet: a packaged app.
 
 ## Principles
 
@@ -51,11 +52,15 @@ crates/core/        pult-core: all session logic, no Tauri and no UI. Dependenci
     ancestry/       a process's parent chain, to tell the hook's own `claude` from others
   src/tmux/         tmux through argument vectors: session names, the client handle,
                     listing, creating owned sessions, the attach command
+  src/prefs.rs      Pult's own preferences (`prefs.json`): lenient reading, limits, saving
   src/sessions/     the session list
     model/          Session, Status, Place and the other values sent to the UI
-    resolve/        merging history, registry, tmux and hook records into rows: title,
-                    project, describing process, hook status, last activity
-    snapshot/       one call that reads every source and returns the list
+    labels.rs       titles given in Pult and the archive (`sessions.json`): lenient
+                    reading, id and title checks, saving
+    resolve/        merging history, registry, tmux, hook records and labels into rows:
+                    title, project, describing process, hook status, last activity, archived
+    snapshot/       one call that reads every source and returns the list; edit.rs holds
+                    what the user changes from the list (seen, rename, archive)
     pick/           the order of the CLI picker: this folder first, running before stopped
   src/launch/       the "never a second copy" rule: the pure decision what a click does
                     (attach, elsewhere, start, unknown), argument vectors, finding `claude`,
@@ -84,7 +89,8 @@ src-tauri/          the desktop app: window, plugins, and commands that call pul
   src/app.rs        the shared state built from the environment
   src/editor.rs     "Open in VS Code": the folder in VS Code, the attach command on the
                     clipboard
-  src/commands/     the IPC surface, thin: app, sessions, terminal
+  src/commands/     the IPC surface, thin: app, sessions (including `session_rename` and
+                    `session_archive`), prefs (`prefs_get`, `prefs_set`), terminal
   src/sessions/     the live list for the window: the feed (sends only when the list
                     changed), opening through the launcher, and the file watcher
                     (path filter, debounce, watched folders)
@@ -92,36 +98,43 @@ src-tauri/          the desktop app: window, plugins, and commands that call pul
                     of open terminals; the `tmux attach` command; link checking
   tests/config.rs   guards on tauri.conf.json and the capabilities (CSP, no updater)
 src-tauri/icons/    app icons, generated from icon-source.svg with `tauri icon` (macOS sizes kept)
-ui/src/App.svelte   the window shell: wires the workspace, the clock and the version into the
-                    sidebar, the main pane and the "New session" dialog
+ui/src/App.svelte   the window shell: wires the workspace, the clock, the version and the
+                    window shortcuts into the sidebar, the main pane and the dialogs
 ui/src/lib/         UI logic and types, unit-tested; dependencies point one way:
                     components -> sessions/, terminal/ -> backend/, ui/
   backend/          thin wrappers over Rust commands and Tauri plugins (types only from
                     lib): app (version), sessions (`watch_sessions`, `session_open`,
-                    `session_new`, `session_seen`), terminal (PTY open/write/resize/close,
-                    open a link), folder (the system picker), notify (system notifications),
-                    editor (Open in VS Code)
+                    `session_new`, `session_seen`, `session_rename`, `session_archive`),
+                    prefs (`prefs_get`, `prefs_set`, the defaults), terminal (PTY
+                    open/write/resize/close, open a link), folder (the system picker),
+                    notify (system notifications), editor (Open in VS Code)
   sessions/         the session domain; workspace.svelte.ts wires the list, the opener, the
-                    "New session" dialog, seen turns and notifications together
+                    dialogs, the shortcuts, seen turns and notifications together
     model/          the Session type, status, run state, tags and place notes, lamps,
                     the subagent counter text
     list/           the live list state, selection, grouping, search, the history limit,
-                    which finished turn to mark as seen, who newly waits for the user
+                    which finished turn to mark as seen, who newly waits for the user;
+                    visible.ts (archive, search, grouping and limit applied: the order
+                    ⌘1 … ⌘9 follow) and view.svelte.ts (the sidebar's reactive view)
+    labels/         the header's Rename (what is edited and saved) and Archive / Unarchive
+                    (its label and why it is disabled)
     open/           opening the selected session, the pane state and its note, Open in
-                    VS Code and its notice
+                    VS Code (editor.ts)
     new/            starting a session: folders, launch options split into arguments,
                     warnings, the dialog's form state
   terminal/         xterm.js side: dependencies, mounting and teardown, options and theme
                     from tokens, macOS keys, links, renderer choice, resize debouncing,
                     the connection note, the pool of attached terminals
-  ui/               generic view helpers: shortcuts, focus trap, list keys, the clock,
-                    relative time, the version label, error text
+  ui/               generic view helpers: shortcuts, the ⌘ hints, the header notice, the
+                    preferences state, the settings dialog's draft, focus trap, list keys,
+                    the clock, relative time, the version label, error text
 ui/src/components/  UI views (Svelte components), by feature, each with its test beside it
-  sidebar/          Sidebar, SearchField, SessionGroup, SessionRow, NewSessionButton
-  pane/             SessionPane (the main column), Header, PaneNote, EmptyState
+  sidebar/          Sidebar, SearchField, SessionGroup, SessionRow, NewSessionButton,
+                    SettingsButton
+  pane/             SessionPane (the main column), Header, TitleEditor, PaneNote, EmptyState
   terminal/         Terminal (one xterm.js on a tmux client), TerminalPool
   dialogs/          NewSessionDialog and its parts: FolderList, LaunchOptions, StartNotes,
-                    DialogActions
+                    DialogActions; SettingsDialog
   shared/           pieces used across features: Modal, Lamp, SessionTags, Kbd
 ui/src/styles/      global CSS: tokens.css (all design tokens), fonts.css, base.css (resets and
                     utility classes), controls.css (field label and dialog buttons)
@@ -202,6 +215,25 @@ bind-key <key> display-popup -E "<path to pult> pick"
 
 Pult never edits the tmux configuration and never binds keys by itself.
 
+## Window
+
+```
+⌘1 … ⌘9   open the nth session in the list as shown (hints appear on the rows while ⌘ is held)
+⌘0        open the session that has waited longest for the user
+⌘K        search
+⌘N        new session
+⌘,        settings
+```
+
+- Rename: the header's "Rename" button, or a double click on the title. The name is Pult's
+  own, kept in `~/.pult/sessions.json`; Claude Code's files are never written, so `/resume`
+  inside Claude Code still shows Claude Code's title. An empty name brings that title back.
+- Archive / Unarchive: the header button, for stopped sessions only. Archived sessions are
+  hidden behind the "Archived (N)" toggle at the bottom of the list; one that runs again is
+  listed again. The `pult` picker leaves archived sessions out.
+- Settings: Option as Meta, the terminal renderer (WebGL or DOM), notifications, and how
+  many stopped sessions each project shows. They are kept in `~/.pult/prefs.json`.
+
 ## Open in VS Code
 
 The pane header's "Open in VS Code" opens the session's project folder in Visual Studio
@@ -213,19 +245,35 @@ folder only.
 ## Terminal
 
 The main pane runs `tmux attach` in a PTY and shows it with xterm.js (WebGL renderer, DOM
-renderer as the fallback). Output reaches the window as raw bytes over a Tauri channel.
+renderer as the fallback or when chosen in Settings). Output reaches the window as raw bytes over a Tauri channel.
 Closing the window or the app only detaches the tmux client; the session keeps running.
 
-- Keys: Shift+Enter sends a new line to Claude Code (ESC + CR); Option works as Meta, so
-  Option combinations reach Claude Code and tmux (and Option no longer types special
-  characters in the terminal); ⌘← / ⌘→ / ⌘⌫ go to line start / end and delete to line
-  start; other ⌘ keys belong to the app and the menu.
+- Keys: Shift+Enter sends a new line to Claude Code (ESC + CR); Option works as Meta by
+  default, so Option combinations reach Claude Code and tmux (and Option no longer types
+  special characters in the terminal; Settings turns this off); ⌘← / ⌘→ / ⌘⌫ go to line
+  start / end and delete to line start; other ⌘ keys belong to the app and the menu.
 - Mouse: tmux has the mouse. A plain drag selects in tmux (or in Claude Code) as in any
   terminal; Option-drag selects in xterm.js instead, and ⌘C copies that selection. ⌘V
   pastes as bracketed paste.
 - Links open in the default browser on ⌘-click, `http` and `https` only.
 - Pult sets `status off` and `window-size latest` on the sessions it owns and never edits
   `~/.tmux.conf`.
+
+## Files Pult writes
+
+Everything lives in `~/.pult/`; Claude Code's own files are only read.
+
+```
+cache/index.json   the history index cache
+state/             the hook records, one per conversation
+seen.json          which finished turns the user has seen
+sessions.json      titles given in Pult and the archive
+prefs.json         the settings
+bin/pult           the hook handler, copied by `pult hooks install --yes`
+```
+
+Outside it, only `pult hooks install --yes` and `pult hooks uninstall --yes` write: Pult's
+entries in `~/.claude/settings.json`, after a backup beside it.
 
 ## Development
 

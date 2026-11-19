@@ -4,9 +4,10 @@
 use pult_core::hooks::state::HookStatus;
 use pult_core::sessions::{Paths, Session, SessionLiveness, Status};
 use pult_core::testing::hook_record;
+use pult_core::time::now_ms;
 
+use super::super::SessionFeed;
 use super::super::feed::should_send;
-use super::super::{SessionFeed, now_ms};
 use crate::test_support::{TempHome, recording_subscriber};
 
 fn session(id: &str) -> Session {

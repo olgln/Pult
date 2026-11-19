@@ -12,6 +12,7 @@ use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+pub use pult_core::launch::NOT_LISTED;
 use pult_core::launch::attach_hint;
 use pult_core::log::log;
 use pult_core::sessions::Session;
@@ -26,7 +27,6 @@ pub const CLIPBOARD: &str = "/usr/bin/pbcopy";
 /// The application `open -a` is asked for.
 pub const EDITOR_APP: &str = "Visual Studio Code";
 
-pub const NOT_LISTED: &str = "This session is not in the list any more.";
 pub const NO_FOLDER: &str = "The project folder is not known.";
 pub const FOLDER_GONE: &str = "The project folder does not exist any more.";
 pub const OPEN_FAILED: &str = "Could not open Visual Studio Code.";

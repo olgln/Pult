@@ -6,13 +6,20 @@ use notify::event::{AccessKind, CreateKind, Flag, ModifyKind, RenameMode};
 use notify::{Event, EventKind};
 use pult_core::sessions::Paths;
 
-use super::super::filter::{Filter, is_record_name, is_registry_name};
+use super::super::filter::Filter;
 use crate::test_support::TempHome;
 
+/// The filter for a home that does not exist, and the watched folder `folder` picks.
+fn filter_and(folder: fn(Paths) -> PathBuf) -> (Filter, PathBuf) {
+    let paths = Paths::from_home(Path::new("/nonexistent/home"));
+    (Filter::new(&paths), folder(paths))
+}
+
 #[test]
-fn registry_names_are_digits_dot_json() {
+fn registry_names_are_the_ones_the_core_reads() {
+    let (f, reg) = filter_and(|p| p.registry_dir);
     for good in ["1.json", "4242.json"] {
-        assert!(is_registry_name(good), "{good}");
+        assert!(f.is_relevant(&reg.join(good)), "{good}");
     }
     for bad in [
         ".json",
@@ -22,19 +29,23 @@ fn registry_names_are_digits_dot_json() {
         "4242.0123456789abcdef.key",
         "4242.jsonl",
         "4242",
+        // The core never reads pid 0 or a pid beyond `u32`, so they trigger nothing.
+        "0.json",
+        "4294967296.json",
     ] {
-        assert!(!is_registry_name(bad), "{bad}");
+        assert!(!f.is_relevant(&reg.join(bad)), "{bad}");
     }
 }
 
 #[test]
 fn record_names_are_visible_dot_json() {
+    let (f, state) = filter_and(|p| p.state_dir);
     for good in [
         "00000000-0000-4000-8000-000000000001.json",
         "a.json",
         "a.b.json",
     ] {
-        assert!(is_record_name(good), "{good}");
+        assert!(f.is_relevant(&state.join(good)), "{good}");
     }
     for bad in [
         ".json",
@@ -44,7 +55,7 @@ fn record_names_are_visible_dot_json() {
         "a.jsonl",
         "a",
     ] {
-        assert!(!is_record_name(bad), "{bad}");
+        assert!(!f.is_relevant(&state.join(bad)), "{bad}");
     }
 }
 

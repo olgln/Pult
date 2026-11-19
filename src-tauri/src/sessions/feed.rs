@@ -19,11 +19,11 @@
 
 use std::io;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use pult_core::launch::{Launcher, Opened};
 use pult_core::processes::SystemProcesses;
 use pult_core::sessions::{Paths, Session, Snapshotter};
+use pult_core::time::now_ms;
 use pult_core::tmux::Tmux;
 
 /// Receives a list; returns false once it can no longer deliver (the window is gone).
@@ -179,11 +179,4 @@ impl SessionFeed {
     fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
         self.inner.lock().unwrap_or_else(PoisonError::into_inner)
     }
-}
-
-/// The system clock in milliseconds since the Unix epoch; 0 before 1970.
-pub fn now_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_millis() as u64)
 }

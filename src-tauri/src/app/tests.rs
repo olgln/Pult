@@ -11,9 +11,8 @@ fn the_launcher_uses_the_claude_it_finds_or_starts_nothing() {
     let tmux = Tmux::new("/nonexistent/tmux");
     let found = launcher_for(tmux.clone(), Some(Path::new("/opt/x/claude")));
     assert_eq!(found.program(), Some("/opt/x/claude"));
-    assert_eq!(launcher_for(tmux.clone(), None).program(), None);
-    // A path that reads as an option is never started.
-    assert_eq!(launcher_for(tmux, Some(Path::new("-c"))).program(), None);
+    // Which paths are usable is `Launcher::for_claude`'s rule, tested in the core.
+    assert_eq!(launcher_for(tmux, None).program(), None);
 
     let empty = std::ffi::OsString::new();
     let state = AppState::new(Some(&empty), PathBuf::from("/nonexistent-home"));

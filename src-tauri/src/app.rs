@@ -57,23 +57,12 @@ pub struct PrefsFile(pub PathBuf);
 /// A launcher on `tmux` starting `claude`, or one that starts nothing when `claude` is
 /// `None` or not a usable program path.
 pub fn launcher_for(tmux: Tmux, claude: Option<&Path>) -> Launcher {
-    let base = Launcher::new(tmux);
-    let found = claude
-        .and_then(Path::to_str)
-        .and_then(|program| base.clone().with_program(program));
-    match found {
-        Some(launcher) => {
-            log(format!(
-                "claude: {}",
-                launcher.program().unwrap_or_default()
-            ));
-            launcher
-        }
-        None => {
-            log("claude: not found; running sessions can be attached, none started");
-            base.without_program()
-        }
+    let launcher = Launcher::for_claude(tmux, claude);
+    match launcher.program() {
+        Some(program) => log(format!("claude: {program}")),
+        None => log("claude: not found; running sessions can be attached, none started"),
     }
+    launcher
 }
 
 #[cfg(test)]

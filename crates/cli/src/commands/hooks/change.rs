@@ -3,8 +3,7 @@
 //! binary in place first, so the hooks never point at a missing program; uninstall leaves
 //! the binary where it is.
 
-use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use pult_core::hooks::settings::{self, Action, Plan};
 use pult_core::processes::ProcessTable;
@@ -30,7 +29,7 @@ pub fn dry_run<P: ProcessTable>(ctx: &Context<P>, places: &Places, action: Actio
             format!("Nothing was written.{next}"),
         ]));
     }
-    let backup = match backup_path(&places.settings, &stamp(ctx)) {
+    let backup = match settings::backup_path(&places.settings, &stamp(ctx)) {
         Some(backup) => format!("Backup: {}", backup.display()),
         None => "Backup: none, the file does not exist yet".to_string(),
     };
@@ -123,13 +122,4 @@ fn change(places: &Places, plan: &Plan) -> String {
         places.settings.display(),
         plan.diff().trim_end_matches('\n')
     )
-}
-
-/// Where `settings::apply` would put the backup of `path`: beside the real file (through
-/// a symlink), named `<name>.pult-backup-<stamp>`; `None` when there is no file to back up.
-fn backup_path(path: &Path, stamp: &str) -> Option<PathBuf> {
-    let target = fs::canonicalize(path).ok()?;
-    let mut name = target.into_os_string();
-    name.push(format!(".pult-backup-{stamp}"));
-    Some(PathBuf::from(name))
 }

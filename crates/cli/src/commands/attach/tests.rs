@@ -16,7 +16,7 @@ fn server_with_pult_3() -> (PrivateServer, FakeTmux) {
     let sleep = ["/bin/sleep".to_string(), "600".to_string()];
     server
         .tmux()
-        .create_owned_session(&name("pult-3"), server.dir(), &sleep)
+        .create_owned_session(&name("pult-3"), server.dir(), &sleep, None)
         .unwrap();
     let fake = FakeTmux::in_front_of(&server);
     (server, fake)

@@ -6,7 +6,6 @@
 //! runs nothing but `ps` lookups and always exits 0, so it can never disturb a session.
 
 use std::io::{Read, Write};
-use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use pult_core::hooks::second_copy;
@@ -33,19 +32,16 @@ pub fn run<P: ProcessTable>(
             tmux_pane: ctx.tmux_pane.clone(),
         };
         // A failed write loses one status update; the next event writes the record again.
-        let _ = store::record(&state_dir(home), &event, &env);
-        let registry = Paths::from_home(home).registry_dir;
-        if let Some(message) = second_copy::check(&registry, &event, ctx.parent_pid, &ctx.procs) {
+        let paths = Paths::from_home(home);
+        let _ = store::record(&paths.state_dir, &event, &env);
+        if let Some(message) =
+            second_copy::check(&paths.registry_dir, &event, ctx.parent_pid, &ctx.procs)
+        {
             // A closed stdout only loses the warning; the hook still succeeds.
             let _ = writeln!(out, "{}", serde_json::json!({ "systemMessage": message }));
         }
     }
     ExitCode::SUCCESS
-}
-
-/// Where the status records live: `<home>/.pult/state`.
-pub fn state_dir(home: &Path) -> PathBuf {
-    home.join(".pult").join("state")
 }
 
 /// The whole input as text; `None` when it cannot be read, is not UTF-8 or is longer than

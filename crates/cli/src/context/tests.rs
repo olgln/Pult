@@ -43,6 +43,7 @@ fn require_cwd_explains_that_the_folder_cannot_be_read() {
 
 #[test]
 fn the_launcher_starts_the_claude_found_or_nothing() {
+    // Which paths are usable is `Launcher::for_claude`'s rule, tested in the core.
     let tmux = Tmux::new("tmux");
     let with = |claude: Option<PathBuf>| Context {
         claude,
@@ -51,19 +52,4 @@ fn the_launcher_starts_the_claude_found_or_nothing() {
     let found = with(Some(PathBuf::from("/opt/bin/claude")));
     assert_eq!(found.launcher(&tmux).program(), Some("/opt/bin/claude"));
     assert_eq!(with(None).launcher(&tmux).program(), None);
-    // A program that could be read as an option is not used.
-    let option = with(Some(PathBuf::from("-claude")));
-    assert_eq!(option.launcher(&tmux).program(), None);
-}
-
-#[test]
-fn a_claude_path_that_is_not_utf8_starts_nothing() {
-    use std::ffi::OsStr;
-    use std::os::unix::ffi::OsStrExt;
-    let claude = PathBuf::from(OsStr::from_bytes(b"/opt/\xff/claude"));
-    let ctx = Context {
-        claude: Some(claude),
-        ..ctx(None)
-    };
-    assert_eq!(ctx.launcher(&Tmux::new("tmux")).program(), None);
 }

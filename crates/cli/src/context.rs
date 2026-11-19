@@ -72,12 +72,7 @@ impl<P: ProcessTable> Context<P> {
     /// A launcher on `tmux` starting [`Context::claude`], or one that starts nothing (only
     /// attaches) when no usable `claude` was found.
     pub fn launcher(&self, tmux: &Tmux) -> Launcher {
-        let base = Launcher::new(tmux.clone());
-        self.claude
-            .as_deref()
-            .and_then(Path::to_str)
-            .and_then(|program| base.clone().with_program(program))
-            .unwrap_or_else(|| base.without_program())
+        Launcher::for_claude(tmux.clone(), self.claude.as_deref())
     }
 }
 

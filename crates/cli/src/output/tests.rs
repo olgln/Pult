@@ -1,5 +1,7 @@
 //! Tests for the parts of a `pult list` row.
 
+use pult_core::sessions::Status;
+
 use super::*;
 
 #[test]
@@ -9,7 +11,8 @@ fn line_parts() {
     assert_eq!(cut(&"é".repeat(61), 60).chars().count(), 60);
     assert_eq!(iso_time(0), "-");
     assert_eq!(iso_time(1_700_000_000_999), "2023-11-14T22:13:20Z");
-    let names: Vec<&str> = Status::ALL.into_iter().map(status_name).collect();
+    // The status names are `Status::as_str`, tested in the core.
+    let names: Vec<&str> = Status::ALL.into_iter().map(Status::as_str).collect();
     assert_eq!(
         names,
         [
@@ -21,10 +24,6 @@ fn line_parts() {
             "not_running"
         ]
     );
-    for status in Status::ALL {
-        let json = serde_json::to_value(status).unwrap();
-        assert_eq!(json.as_str(), Some(status_name(status)));
-    }
     let places = [
         Place::Pult,
         Place::External,

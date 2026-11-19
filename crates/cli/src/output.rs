@@ -1,8 +1,9 @@
 //! Text for sessions: one row of `pult list` (status, place, project, title cut to
 //! [`TITLE_WIDTH`], last activity) and the pieces the picker shares with it ([`cut`],
-//! [`status_name`], [`place_tag`], [`age`]).
+//! [`place_tag`], [`age`]).
 
-use pult_core::sessions::{Place, Session, Status};
+use pult_core::sessions::{Place, Session};
+use pult_core::time::Civil;
 
 /// Longest title printed by `pult list`, in characters.
 const TITLE_WIDTH: usize = 60;
@@ -11,7 +12,7 @@ const TITLE_WIDTH: usize = 60;
 pub fn list_line(s: &Session) -> String {
     format!(
         "{:<11}  {:<10}  {}  {}  {}",
-        status_name(s.status),
+        s.status.as_str(),
         place_tag(s.place),
         s.project,
         cut(&s.title, TITLE_WIDTH),
@@ -29,26 +30,9 @@ pub fn cut(text: &str, width: usize) -> String {
     out
 }
 
-pub fn status_name(status: Status) -> &'static str {
-    match status {
-        Status::Working => "working",
-        Status::NeedsYou => "needs_you",
-        Status::Done => "done",
-        Status::Idle => "idle",
-        Status::Error => "error",
-        Status::NotRunning => "not_running",
-    }
-}
-
 /// The place tag; `-` when nothing runs or the place is not confirmed.
 pub fn place_tag(place: Option<Place>) -> &'static str {
-    match place {
-        None => "-",
-        Some(Place::Pult) => "pult",
-        Some(Place::External) => "external",
-        Some(Place::Terminal) => "terminal",
-        Some(Place::Background) => "background",
-    }
+    place.map_or("-", Place::as_str)
 }
 
 /// How long ago `since` was at `now_ms`, short: `now` under a minute (or in the future),
@@ -71,8 +55,11 @@ fn iso_time(ms: u64) -> String {
     if ms == 0 {
         return "-".to_string();
     }
-    let secs = i64::try_from(ms / 1000).unwrap_or(i64::MAX);
-    format!("{}Z", pult_core::log::timestamp(secs).replacen(' ', "T", 1))
+    let t = Civil::from_secs(i64::try_from(ms / 1000).unwrap_or(i64::MAX));
+    format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
+        t.year, t.month, t.day, t.hour, t.minute, t.second
+    )
 }
 
 #[cfg(test)]

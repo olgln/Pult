@@ -37,7 +37,7 @@ fn parses_an_interactive_tmux_entry() {
         Some("00000000-0000-4000-8000-000000004242")
     );
     assert_eq!(e.cwd.as_deref(), Some("/tmp/example-project"));
-    assert_eq!(e.kind, Kind::Interactive);
+    assert_eq!(e.kind, ProcessKind::Interactive);
     assert_eq!(e.status.as_deref(), Some("idle"));
     assert_eq!(e.status_updated_at, Some(1_700_000_400_000));
     assert_eq!(e.updated_at, Some(1_700_000_500_000));
@@ -57,7 +57,7 @@ fn parses_an_interactive_tmux_entry() {
 fn parses_a_background_job_entry() {
     let entries = read_dir(&fixture("registry"));
     let e = entry(&entries, 4243);
-    assert_eq!(e.kind, Kind::Background);
+    assert_eq!(e.kind, ProcessKind::Background);
     assert_eq!(e.status.as_deref(), Some("busy"));
     assert_eq!(e.job_id.as_deref(), Some("a1b2c3d4"));
     assert_eq!(e.tmux, None);
@@ -71,7 +71,7 @@ fn parses_a_background_job_entry() {
 fn unknown_values_and_wrong_types_read_as_absent() {
     let entries = read_dir(&fixture("registry"));
     let e = entry(&entries, 4244);
-    assert_eq!(e.kind, Kind::Unknown("daemon".into()));
+    assert_eq!(e.kind, ProcessKind::Other);
     assert_eq!(e.status.as_deref(), Some("thinking"));
     assert_eq!(e.tmux, None, "unparsable tmux location");
     assert_eq!(e.proc_start, None, "procStart of the wrong type");
@@ -85,9 +85,9 @@ fn unknown_values_and_wrong_types_read_as_absent() {
 }
 
 #[test]
-fn missing_kind_is_unknown_empty() {
+fn missing_kind_is_other() {
     let e = RegistryEntry::parse(1, b"{}").unwrap();
-    assert_eq!(e.kind, Kind::Unknown(String::new()));
+    assert_eq!(e.kind, ProcessKind::Other);
     assert_eq!(RegistryEntry::parse(1, b"\"text\""), None);
     assert_eq!(RegistryEntry::parse(1, b"not json"), None);
 }
@@ -146,6 +146,22 @@ fn file_names_are_matched_exactly() {
     assert_eq!(pid("0.json"), None);
     assert_eq!(pid("99999999999.json"), None, "does not fit a pid");
     assert_eq!(pid("4242.JSON"), None);
+}
+
+#[test]
+fn an_entry_name_is_one_read_dir_reads() {
+    for name in [
+        "4242.json",
+        "0.json",
+        "99999999999.json",
+        "4242.key",
+        "notes.json",
+    ] {
+        let reads = pid_from_name(OsStr::new(name)).is_some();
+        assert_eq!(is_entry_name(name), reads, "{name}");
+    }
+    assert!(is_entry_name("4242.json"));
+    assert!(!is_entry_name("0.json"));
 }
 
 #[cfg(unix)]

@@ -1,5 +1,6 @@
 //! Which session ids are plain.
 
+use super::super::id::MAX_ID_LEN;
 use super::*;
 
 #[test]

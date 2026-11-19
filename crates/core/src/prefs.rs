@@ -5,15 +5,11 @@
 //! `<home>/.pult/prefs.json`, written by the app only. Reading is lenient field by field,
 //! so a hand-edited or older file never loses the values that are still good.
 
-use crate::atomic::write_atomic;
+use crate::atomic::{read_json_or_default, write_private};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-
-/// The file is readable by the user only.
-const PREFS_MODE: u32 = 0o600;
 
 /// The fewest stopped sessions shown per project.
 pub const HISTORY_PER_PROJECT_MIN: u32 = 1;
@@ -63,10 +59,7 @@ impl Prefs {
     /// wrong-typed field gives that field's default, an out-of-range number is clamped and
     /// unknown fields are ignored.
     pub fn load(path: &Path) -> Prefs {
-        let map: Map<String, Value> = fs::read_to_string(path)
-            .ok()
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default();
+        let map: Map<String, Value> = read_json_or_default(path);
         let base = Prefs::default();
         Prefs {
             option_is_meta: bool_field(&map, "optionIsMeta").unwrap_or(base.option_is_meta),
@@ -96,10 +89,9 @@ impl Prefs {
     /// Writes the normalised preferences to `path` as pretty JSON, atomically and readable
     /// by the user only.
     pub fn save(&self, path: &Path) -> io::Result<()> {
-        let mut json = serde_json::to_string_pretty(&self.clone().normalized())
+        let json = serde_json::to_string_pretty(&self.clone().normalized())
             .expect("plain fields serialize");
-        json.push('\n');
-        write_atomic(path, json.as_bytes(), PREFS_MODE)
+        write_private(path, json)
     }
 }
 

@@ -1,9 +1,10 @@
 use super::{SESSION, raw};
 use crate::hooks::state::store::{
-    ENDED_MAX_AGE_MS, STALE_MAX_AGE_MS, cleanup, read, read_dir, record, state_file, write,
+    ENDED_MAX_AGE_MS, STALE_MAX_AGE_MS, cleanup, read, read_dir, record, record_id, state_file,
+    write,
 };
 use crate::hooks::state::{Env, HookState, HookStatus};
-use crate::testing::TempDir;
+use crate::testing::{TempDir, names};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
@@ -36,16 +37,6 @@ fn env(now_ms: u64) -> Env {
         pid: Some(4242),
         tmux_pane: Some("%7".into()),
     }
-}
-
-/// The names in `dir`, sorted.
-fn names(dir: &Path) -> Vec<String> {
-    let mut names: Vec<String> = fs::read_dir(dir)
-        .unwrap()
-        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-        .collect();
-    names.sort();
-    names
 }
 
 /// Sets the modification time of the file `path` to `age` ago.
@@ -302,4 +293,20 @@ fn cleanup_skips_files_it_cannot_remove() {
     fs::set_permissions(&d, fs::Permissions::from_mode(0o700)).unwrap();
     assert_eq!(removed, 0);
     assert!(read(&d, "ended").is_some());
+}
+
+#[test]
+fn a_record_name_carries_the_id_it_must_hold() {
+    assert_eq!(record_id(&format!("{SESSION}.json")), Some(SESSION));
+    assert_eq!(record_id("a.b.json"), Some("a.b"));
+    for other in ["a.jsonl", "a.json.1-0.tmp", "a"] {
+        assert_eq!(record_id(other), None, "{other}");
+    }
+    let file = state_file(Path::new("/state"), SESSION);
+    let name = file.file_name().unwrap().to_str().unwrap();
+    assert_eq!(
+        record_id(name),
+        Some(SESSION),
+        "the name a record is written to"
+    );
 }

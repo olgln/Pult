@@ -1,5 +1,5 @@
 //! The history index: every session file under a Claude Code projects folder, with the facts
-//! [`read_meta`](super::transcript::read_meta) finds in it, kept in an on-disk cache so an
+//! `transcript::read_meta` finds in it, kept in an on-disk cache so an
 //! unchanged file is never read twice.
 //!
 //! The scanned layout is `<projects>/<dashed-folder>/<session-id>.jsonl`. Only `*.jsonl`
@@ -14,6 +14,8 @@
 mod cache;
 mod scan;
 
+pub use scan::transcript_id;
+
 use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -21,8 +23,6 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use super::transcript::TranscriptMeta;
-
-pub use cache::CACHE_VERSION;
 
 /// One session history file and what it says.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

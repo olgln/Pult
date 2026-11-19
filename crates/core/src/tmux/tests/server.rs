@@ -23,7 +23,7 @@ fn creates_an_owned_session_with_its_options() {
     let server = PrivateServer::start();
     let tmux = server.tmux();
     let n = name("pult-1");
-    tmux.create_owned_session(&n, server.dir(), &sleeper())
+    tmux.create_owned_session(&n, server.dir(), &sleeper(), None)
         .unwrap();
     assert_eq!(tmux.has_session(&n), Ok(true));
 
@@ -67,7 +67,7 @@ fn options_stay_on_the_owned_session_only() {
     let server = PrivateServer::start();
     let tmux = server.tmux();
     server.query(&["new-session", "-d", "-s", "other", "sleep", "600"]);
-    tmux.create_owned_session(&name("pult-2"), server.dir(), &sleeper())
+    tmux.create_owned_session(&name("pult-2"), server.dir(), &sleeper(), None)
         .unwrap();
     let other = name("other").window_target();
     assert_eq!(
@@ -86,7 +86,7 @@ fn options_stay_on_the_owned_session_only() {
 fn has_session_does_not_match_by_prefix() {
     let server = PrivateServer::start();
     let tmux = server.tmux();
-    tmux.create_owned_session(&name("pult-dev"), server.dir(), &sleeper())
+    tmux.create_owned_session(&name("pult-dev"), server.dir(), &sleeper(), None)
         .unwrap();
     assert_eq!(tmux.has_session(&name("pult-dev")), Ok(true));
     // A bare `-t pult` would find `pult-dev`; the exact target does not.
@@ -98,9 +98,9 @@ fn a_duplicate_name_is_an_error() {
     let server = PrivateServer::start();
     let tmux = server.tmux();
     let n = name("pult-1");
-    tmux.create_owned_session(&n, server.dir(), &sleeper())
+    tmux.create_owned_session(&n, server.dir(), &sleeper(), None)
         .unwrap();
-    match tmux.create_owned_session(&n, server.dir(), &sleeper()) {
+    match tmux.create_owned_session(&n, server.dir(), &sleeper(), None) {
         Err(TmuxError::Failed { command, stderr }) => {
             assert_eq!(command, "new-session");
             assert!(stderr.contains("duplicate session"), "{stderr}");
@@ -114,7 +114,7 @@ fn a_session_ends_with_its_command() {
     let server = PrivateServer::start();
     let tmux = server.tmux();
     let n = name("pult-1");
-    tmux.create_owned_session(&n, server.dir(), &["sleep".into(), "0.1".into()])
+    tmux.create_owned_session(&n, server.dir(), &["sleep".into(), "0.1".into()], None)
         .unwrap();
     assert!(server.wait_until(Duration::from_secs(5), || tmux.has_session(&n) == Ok(false)));
 }

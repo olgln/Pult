@@ -1,6 +1,7 @@
-//! The private tmux server really is private, and is gone after the test.
+//! The private tmux server really is private, and is gone after the test; folder names.
 
 use super::*;
+use std::fs;
 use std::time::Duration;
 
 #[test]
@@ -47,4 +48,14 @@ fn wait_until_gives_up_after_the_timeout() {
         false
     }));
     assert!(calls >= 2);
+}
+
+#[test]
+fn names_lists_a_folder_sorted() {
+    let dir = TempDir::new("names");
+    assert!(names(dir.path()).is_empty());
+    fs::write(dir.path().join("b.json"), "").unwrap();
+    fs::write(dir.path().join(".a.tmp"), "").unwrap();
+    fs::create_dir(dir.path().join("c")).unwrap();
+    assert_eq!(names(dir.path()), [".a.tmp", "b.json", "c"]);
 }

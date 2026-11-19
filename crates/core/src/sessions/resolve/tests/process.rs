@@ -61,13 +61,13 @@ fn outside_tmux_is_a_terminal_or_a_background_job() {
     assert_eq!(row.liveness, SessionLiveness::Alive);
 
     let mut job = entry(10, Some(ID_A));
-    job.kind = Kind::Background;
+    job.kind = ProcessKind::Background;
     let row = one(job, Liveness::Alive, &[]);
     assert_eq!(row.place, Some(Place::Background));
     assert_eq!(row.kind, Some(ProcessKind::Background));
 
     let mut odd = entry(10, Some(ID_A));
-    odd.kind = Kind::Unknown("daemon".to_string());
+    odd.kind = ProcessKind::Other;
     let row = one(odd, Liveness::Alive, &[]);
     assert_eq!(row.place, Some(Place::Terminal));
     assert_eq!(row.kind, Some(ProcessKind::Other));

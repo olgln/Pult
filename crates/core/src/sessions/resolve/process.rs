@@ -4,8 +4,8 @@
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
-use crate::processes::{Kind, Liveness, RegistryEntry};
-use crate::sessions::model::{Place, ProcessKind, SessionLiveness, Status};
+use crate::processes::{Liveness, ProcessKind, RegistryEntry};
+use crate::sessions::model::{Place, SessionLiveness, Status};
 use crate::tmux::SessionInfo;
 
 /// A registry entry that may run a conversation (alive or unknown, never dead).
@@ -48,7 +48,7 @@ pub(super) fn claims_by_id(
 pub(super) fn locate(entry: &RegistryEntry, tmux: &[SessionInfo]) -> Option<Located> {
     let Some(location) = &entry.tmux else {
         let place = match entry.kind {
-            Kind::Background => Place::Background,
+            ProcessKind::Background => Place::Background,
             _ => Place::Terminal,
         };
         return Some(Located {
@@ -83,13 +83,5 @@ pub(super) fn row_status(primary: Option<&Claim>) -> Status {
         None => Status::NotRunning,
         Some(claim) if claim.entry.status.as_deref() == Some("busy") => Status::Working,
         Some(_) => Status::Idle,
-    }
-}
-
-pub(super) fn process_kind(kind: &Kind) -> ProcessKind {
-    match kind {
-        Kind::Interactive => ProcessKind::Interactive,
-        Kind::Background => ProcessKind::Background,
-        Kind::Unknown(_) => ProcessKind::Other,
     }
 }

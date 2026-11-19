@@ -17,10 +17,11 @@ mod create;
 mod list;
 mod name;
 
+pub(crate) use client::is_executable;
 pub use client::{NESTING_VARS, Tmux, TmuxError, locate};
-pub use create::{RESUME_FORMAT, ResumeTag, parse_resume_tags};
-pub use list::{LIST_FORMAT, SessionInfo, is_no_server, next_owned_name, parse_sessions};
-pub use name::{MAX_NAME_LEN, SessionName};
+pub use create::ResumeTag;
+pub use list::{SessionInfo, next_owned_name};
+pub use name::SessionName;
 
 /// Name prefix of the sessions Pult starts: `pult-1`, `pult-2`, …
 pub const OWNED_PREFIX: &str = "pult-";

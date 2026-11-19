@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use super::*;
 use crate::history::TranscriptMeta;
-use crate::processes::{Kind, TmuxLocation};
+use crate::processes::TmuxLocation;
 use crate::sessions::model::{Place, ProcessKind, Status};
 
 mod activity;
@@ -47,7 +47,7 @@ fn entry(pid: u32, id: Option<&str>) -> RegistryEntry {
         proc_start: Some("Sun Mar  1 09:00:00 2026".to_string()),
         session_id: id.map(str::to_string),
         cwd: Some(CWD.to_string()),
-        kind: Kind::Interactive,
+        kind: ProcessKind::Interactive,
         status: Some("idle".to_string()),
         status_updated_at: None,
         name: None,

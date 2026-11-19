@@ -14,7 +14,6 @@ mod edit;
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::labels::Labels;
 use super::model::Session;
@@ -23,6 +22,7 @@ use crate::history::{Index, RefreshStats};
 use crate::hooks::state::{Seen, store};
 use crate::log::log;
 use crate::processes::{self, Liveness, ProcessTable, RegistryEntry};
+use crate::time::now_ms;
 use crate::tmux::{SessionInfo, Tmux};
 
 /// Where the sources and the cache are.
@@ -184,13 +184,6 @@ impl Snapshotter {
             Vec::new()
         })
     }
-}
-
-/// The system clock in milliseconds since the Unix epoch; 0 before 1970.
-fn now_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_millis() as u64)
 }
 
 /// Whether a refresh changed the index, given how many sessions it held before. A cached

@@ -6,8 +6,7 @@
 
 use serde_json::{Map, Value};
 
-/// The longest session id accepted; it becomes a file name later.
-const MAX_SESSION_ID_CHARS: usize = 128;
+use crate::safe_id::is_safe_id;
 
 /// One hook event as Claude Code reported it.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -45,7 +44,7 @@ impl HookInput {
                 .filter(|s| !s.is_empty())
                 .map(str::to_string)
         };
-        let session_id = text("session_id").filter(|id| is_safe_session_id(id))?;
+        let session_id = text("session_id").filter(|id| is_safe_id(id))?;
         let event = text("hook_event_name")?;
         Some(HookInput {
             session_id,
@@ -61,13 +60,4 @@ impl HookInput {
             reason: text("reason"),
         })
     }
-}
-
-/// Whether `id` is 1 to 128 ASCII letters, digits, `-` or `_`: nothing that could leave a
-/// folder (`/`, `..`) or confuse a file name.
-pub(super) fn is_safe_session_id(id: &str) -> bool {
-    (1..=MAX_SESSION_ID_CHARS).contains(&id.len())
-        && id
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }

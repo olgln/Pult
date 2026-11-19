@@ -1,8 +1,9 @@
 //! The answer to an open request, as JSON for the UI.
 
-use super::super::opened::unknown;
+use super::super::opened::{cannot_list, unknown};
 use super::env::started;
 use crate::launch::Opened;
+use crate::tmux::TmuxError;
 
 #[test]
 fn opened_serializes_as_tagged_json() {
@@ -20,5 +21,14 @@ fn opened_serializes_as_tagged_json() {
     assert_eq!(
         json(&unknown("why")),
         serde_json::json!({"result": "unknown", "message": "why"})
+    );
+}
+
+#[test]
+fn a_tmux_that_cannot_list_is_unknown_with_the_error() {
+    let err = TmuxError::Spawn("no such file".into());
+    assert_eq!(
+        cannot_list(&err),
+        unknown("Cannot list the tmux sessions: could not run tmux: no such file")
     );
 }

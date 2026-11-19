@@ -6,7 +6,11 @@
 //!   Claude Code's `settings.json`, leaving everything else in the file as it was.
 //! - [`second_copy`]: the warning on `SessionStart` when the conversation already runs in
 //!   another live `claude` process.
+//! - `event`: the event names Pult knows ([`HookEvent`]).
 
+mod event;
 pub mod second_copy;
 pub mod settings;
 pub mod state;
+
+pub use event::HookEvent;

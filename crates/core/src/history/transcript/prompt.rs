@@ -7,6 +7,7 @@ use serde_json::Value;
 
 use super::PROMPT_CHARS;
 use super::record::Head;
+use crate::text;
 
 #[derive(Deserialize)]
 struct UserLine {
@@ -67,16 +68,6 @@ fn is_typed(text: &str) -> bool {
 }
 
 /// Collapses all whitespace to single spaces and cuts to `max` characters.
-pub(super) fn one_line(text: &str, max: usize) -> String {
-    // Each word is at least one character, so `max` words are always enough.
-    let mut line = text
-        .split_whitespace()
-        .take(max)
-        .collect::<Vec<_>>()
-        .join(" ");
-    if let Some((end, _)) = line.char_indices().nth(max) {
-        line.truncate(end);
-        line.truncate(line.trim_end().len());
-    }
-    line
+pub(super) fn one_line(raw: &str, max: usize) -> String {
+    text::cut(&text::collapse(raw), max).to_string()
 }

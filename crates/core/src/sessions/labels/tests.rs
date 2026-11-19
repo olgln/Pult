@@ -4,7 +4,9 @@
 use std::os::unix::fs::PermissionsExt;
 
 use super::*;
+use crate::safe_id::MAX_ID_BYTES;
 use crate::testing::TempDir;
+use std::fs;
 
 const ID: &str = "11111111-0000-4000-8000-000000000001";
 const OTHER: &str = "22222222-0000-4000-8000-000000000002";

@@ -14,28 +14,31 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 /// Files larger than this are not registry entries (real ones are about 1 KiB).
 const MAX_FILE_BYTES: u64 = 64 * 1024;
 
-/// What kind of Claude Code process wrote the entry.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Kind {
+/// What kind of Claude Code process wrote the entry; also the kind a session row shows
+/// (re-exported as `sessions::ProcessKind`, mirrored by the UI).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProcessKind {
     /// `interactive`: a terminal session.
     Interactive,
     /// `bg`: a background job.
     Background,
-    /// Any other value, as written; an empty string when the field is missing.
-    Unknown(String),
+    /// Any other or missing value.
+    Other,
 }
 
-impl Kind {
-    fn parse(raw: Option<&str>) -> Kind {
+impl ProcessKind {
+    fn parse(raw: Option<&str>) -> ProcessKind {
         match raw {
-            Some("interactive") => Kind::Interactive,
-            Some("bg") => Kind::Background,
-            other => Kind::Unknown(other.unwrap_or_default().to_string()),
+            Some("interactive") => ProcessKind::Interactive,
+            Some("bg") => ProcessKind::Background,
+            _ => ProcessKind::Other,
         }
     }
 }
@@ -86,7 +89,7 @@ pub struct RegistryEntry {
     pub proc_start: Option<String>,
     pub session_id: Option<String>,
     pub cwd: Option<String>,
-    pub kind: Kind,
+    pub kind: ProcessKind,
     /// `status` as written: `busy`, `idle` or anything newer.
     pub status: Option<String>,
     /// `statusUpdatedAt`, milliseconds since the Unix epoch.
@@ -115,7 +118,7 @@ impl RegistryEntry {
             proc_start: text("procStart"),
             session_id: text("sessionId"),
             cwd: text("cwd"),
-            kind: Kind::parse(map.get("kind").and_then(Value::as_str)),
+            kind: ProcessKind::parse(map.get("kind").and_then(Value::as_str)),
             status: text("status"),
             status_updated_at: millis("statusUpdatedAt"),
             name: text("name"),
@@ -127,6 +130,13 @@ impl RegistryEntry {
             updated_at: millis("updatedAt"),
         })
     }
+}
+
+/// Whether `name` is the file name of a registry entry [`read_dir`] reads: `<pid>.json`
+/// with a pid that is plain digits, fits a `u32` and is not 0. Decided from the name alone,
+/// by the same rule [`read_dir`] uses before it opens a file.
+pub fn is_entry_name(name: &str) -> bool {
+    pid_from_name(OsStr::new(name)).is_some()
 }
 
 /// The pid in a file name of exactly `<digits>.json`, or `None` for any other name. This is

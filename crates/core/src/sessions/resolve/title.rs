@@ -1,6 +1,7 @@
 //! A row's title: which source wins, and how its text is cleaned up.
 
 use crate::history::IndexedSession;
+use crate::text;
 
 /// The title of a session that has none of its own.
 pub const UNTITLED: &str = "Untitled session";
@@ -28,7 +29,7 @@ pub(super) fn title(
 }
 
 /// The text on one line with runs of whitespace collapsed; `None` when nothing is left.
-fn one_line(text: &str) -> Option<String> {
-    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+fn one_line(raw: &str) -> Option<String> {
+    let line = text::collapse(raw);
     (!line.is_empty()).then_some(line)
 }

@@ -139,3 +139,39 @@ fn rfc3339_times() {
     // A leap second is accepted.
     assert_eq!(ms("2026-03-01T09:30:60Z"), Some(T0 + 60_000));
 }
+
+#[test]
+fn civil_from_days_inverts_days_from_civil() {
+    assert_eq!(civil_from_days(0), (1970, 1, 1));
+    assert_eq!(civil_from_days(-1), (1969, 12, 31));
+    assert_eq!(civil_from_days(19_782), (2024, 2, 29));
+    for days in (-800_000..800_000).step_by(997) {
+        let (year, month, day) = civil_from_days(days);
+        assert_eq!(days_from_civil(year, month, day), days, "{days}");
+    }
+}
+
+#[test]
+fn civil_splits_seconds_into_date_and_clock() {
+    let at = |secs| {
+        let t = Civil::from_secs(secs);
+        (t.year, t.month, t.day, t.hour, t.minute, t.second)
+    };
+    assert_eq!(at(0), (1970, 1, 1, 0, 0, 0));
+    assert_eq!(at(1_767_268_800 + 3_723), (2026, 1, 1, 13, 2, 3));
+    assert_eq!(at(-1), (1969, 12, 31, 23, 59, 59));
+}
+
+#[test]
+fn unix_ms_counts_from_the_epoch() {
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
+    assert_eq!(unix_ms(UNIX_EPOCH), Some(0));
+    let later = UNIX_EPOCH + Duration::from_millis(1_700_000_000_123);
+    assert_eq!(unix_ms(later), Some(1_700_000_000_123));
+    assert_eq!(unix_ms(UNIX_EPOCH - Duration::from_secs(1)), None);
+    let far = UNIX_EPOCH + Duration::from_secs(u64::MAX / 500);
+    assert_eq!(unix_ms(far), Some(u64::MAX), "saturates");
+    let now = now_ms();
+    assert!(now > 1_700_000_000_000, "{now}");
+    assert!(now <= unix_ms(SystemTime::now()).unwrap());
+}

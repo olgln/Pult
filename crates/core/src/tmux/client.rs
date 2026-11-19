@@ -57,7 +57,8 @@ pub fn locate(path_var: Option<&OsStr>) -> Option<PathBuf> {
         .find(|candidate| is_executable(candidate))
 }
 
-pub(super) fn is_executable(path: &Path) -> bool {
+/// Whether `path` is a file with an execute bit (symlinks are followed).
+pub(crate) fn is_executable(path: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
     path.metadata()
         .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
@@ -110,7 +111,7 @@ impl Tmux {
     }
 
     /// The full argument vector for a tmux command, program first.
-    pub fn argv(&self, args: &[&str]) -> Vec<String> {
+    pub(super) fn argv(&self, args: &[&str]) -> Vec<String> {
         let mut argv = vec![self.program.to_string_lossy().into_owned()];
         if let Some(socket) = &self.socket {
             argv.extend(["-L".to_string(), socket.clone()]);

@@ -21,10 +21,10 @@ impl SessionInfo {
 }
 
 /// The `list-sessions` format: name, attached clients, owned option, tab-separated.
-pub const LIST_FORMAT: &str = "#{session_name}\t#{session_attached}\t#{@pult_owned}";
+pub(super) const LIST_FORMAT: &str = "#{session_name}\t#{session_attached}\t#{@pult_owned}";
 
 /// Parses `list-sessions -F LIST_FORMAT` output. Lines that do not fit are skipped.
-pub fn parse_sessions(output: &str) -> Vec<SessionInfo> {
+pub(super) fn parse_sessions(output: &str) -> Vec<SessionInfo> {
     output
         .lines()
         .filter_map(|line| {
@@ -42,6 +42,10 @@ pub fn parse_sessions(output: &str) -> Vec<SessionInfo> {
 }
 
 /// The next free `pult-<n>` name: one more than the highest number in use, from 1.
+///
+/// Reads the numbers more loosely than [`SessionName::owned_number`]: `u64` parsing also
+/// takes a leading `+`, so a session named `pult-+5` counts as 5 here. Kept as it is; a
+/// name taken anyway is retried by the launcher.
 pub fn next_owned_name(existing: &[SessionInfo]) -> SessionName {
     let highest = existing
         .iter()
@@ -52,7 +56,7 @@ pub fn next_owned_name(existing: &[SessionInfo]) -> SessionName {
 }
 
 /// True when tmux's stderr only says that no server is running (no sessions at all).
-pub fn is_no_server(stderr: &str) -> bool {
+pub(super) fn is_no_server(stderr: &str) -> bool {
     stderr.starts_with("no server running") || stderr.starts_with("error connecting to")
 }
 

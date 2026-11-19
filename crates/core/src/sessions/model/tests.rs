@@ -114,3 +114,20 @@ fn enum_values_match_the_ui() {
         serde_json::json!({"tool": "Bash", "detail": "cargo test"})
     );
 }
+
+#[test]
+fn as_str_is_the_serialized_name() {
+    for (status, name) in ALL {
+        assert_eq!(status.as_str(), name);
+        assert_eq!(serde_json::to_value(status).unwrap(), name);
+    }
+    for place in [
+        Place::Pult,
+        Place::External,
+        Place::Terminal,
+        Place::Background,
+    ] {
+        assert_eq!(serde_json::to_value(place).unwrap(), place.as_str());
+    }
+    assert_eq!(Place::Background.as_str(), "background");
+}

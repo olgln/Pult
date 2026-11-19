@@ -3,16 +3,16 @@
 
 use std::ffi::OsString;
 use std::fmt;
-use std::fs::{self, OpenOptions};
-use std::io::{self, Write};
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::fs;
+use std::io;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
 use super::edit::{self, EditError};
 use super::render::{diff, render};
-use crate::atomic::write_atomic;
+use crate::atomic::{write_atomic, write_new};
 
 /// Permissions of a settings file Pult creates.
 const NEW_FILE_MODE: u32 = 0o600;
@@ -155,32 +155,29 @@ fn read(path: &Path) -> io::Result<Option<String>> {
     }
 }
 
-/// `target` with `suffix` appended to its file name.
-fn sibling(target: &Path, suffix: &str) -> PathBuf {
+/// Where [`apply`] puts the backup of `path` made with `stamp`: beside the real file
+/// (through a symlink), named `<name>.pult-backup-<stamp>`. `None` when there is no file
+/// to back up.
+pub fn backup_path(path: &Path, stamp: &str) -> Option<PathBuf> {
+    fs::canonicalize(path)
+        .ok()
+        .map(|target| backup_beside(&target, stamp))
+}
+
+/// `<target>.pult-backup-<stamp>`, for a `target` that is already the real path.
+fn backup_beside(target: &Path, stamp: &str) -> PathBuf {
     let mut name = target.as_os_str().to_owned();
-    name.push(OsString::from(suffix));
+    name.push(OsString::from(format!(".pult-backup-{stamp}")));
     PathBuf::from(name)
 }
 
 fn back_up(target: &Path, text: &str, stamp: &str, mode: u32) -> Result<PathBuf, FileError> {
-    let backup = sibling(target, &format!(".pult-backup-{stamp}"));
-    match write_new(&backup, text, mode) {
+    let backup = backup_beside(target, stamp);
+    match write_new(&backup, text.as_bytes(), mode) {
         Ok(()) => Ok(backup),
         Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {
             Err(FileError::BackupExists(backup))
         }
         Err(err) => Err(FileError::Write(err)),
     }
-}
-
-/// Creates `path` (failing if it exists) with `text` and exactly `mode`, synced to disk.
-fn write_new(path: &Path, text: &str, mode: u32) -> io::Result<()> {
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(mode)
-        .open(path)?;
-    file.set_permissions(fs::Permissions::from_mode(mode))?;
-    file.write_all(text.as_bytes())?;
-    file.sync_all()
 }

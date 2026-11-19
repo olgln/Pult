@@ -30,11 +30,11 @@ mod target;
 pub use argv::{new_session_argv, start_argv};
 pub use decision::{ElsewhereReason, OpenAction, open_action, recheck};
 pub use hint::attach_hint;
-pub use id::{MAX_ID_LEN, is_valid_id};
+pub use id::is_valid_id;
 pub use launcher::Launcher;
-pub use locate::{DEFAULT_PROGRAM, claude_candidates, locate_claude};
-pub use opened::{CLAUDE_NOT_FOUND, Opened};
-pub use target::{AttachTarget, MIN_PREFIX_LEN, TargetError, resolve_conversation};
+pub use locate::{DEFAULT_PROGRAM, locate_claude};
+pub use opened::{CLAUDE_NOT_FOUND, NOT_LISTED, Opened};
+pub use target::{AttachTarget, TargetError, resolve_conversation};
 
 #[cfg(test)]
 mod tests;

@@ -1,6 +1,7 @@
 //! Listing sessions, ownership and the next owned name.
 
 use super::*;
+use crate::tmux::list::{is_no_server, parse_sessions};
 
 #[test]
 fn parses_list_sessions_output() {

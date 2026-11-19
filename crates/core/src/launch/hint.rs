@@ -3,7 +3,7 @@
 
 use super::target::AttachTarget;
 use crate::sessions::{Place, ProcessKind, Session};
-use crate::tmux::OWNED_PREFIX;
+use crate::tmux::SessionName;
 
 /// `pult attach <n>` for a session live in the owned tmux session `pult-<n>`, otherwise
 /// `pult attach <session-id>`; `None` for a session in a plain terminal or a background job
@@ -19,18 +19,21 @@ pub fn attach_hint(session: &Session) -> Option<String> {
     Some(format!("pult attach {word}"))
 }
 
-/// `<n>` when the session's tmux session is `pult-<n>` and `<n>` reads back as that session.
-fn owned_number(session: &Session) -> Option<&str> {
-    let number = session
-        .tmux_session
-        .as_deref()?
-        .strip_prefix(OWNED_PREFIX)?;
-    matches!(AttachTarget::parse(number), Ok(AttachTarget::Owned(_))).then_some(number)
+/// `<n>` when the session's tmux session is `pult-<n>` and `<n>` reads back as that very
+/// session (so `pult-07` gets none: `7` would name `pult-7`).
+fn owned_number(session: &Session) -> Option<String> {
+    let tmux_session = session.tmux_session.as_deref()?;
+    let number = SessionName::owned_number(tmux_session)?.to_string();
+    let reads_back = matches!(
+        AttachTarget::parse(&number),
+        Ok(AttachTarget::Owned(name)) if name.as_str() == tmux_session
+    );
+    reads_back.then_some(number)
 }
 
 /// The id when it reads back as a conversation target.
-fn conversation(session: &Session) -> Option<&str> {
+fn conversation(session: &Session) -> Option<String> {
     let id = session.id.as_str();
     let target = AttachTarget::parse(id);
-    (target == Ok(AttachTarget::Conversation(id.to_string()))).then_some(id)
+    (target == Ok(AttachTarget::Conversation(id.to_string()))).then(|| id.to_string())
 }

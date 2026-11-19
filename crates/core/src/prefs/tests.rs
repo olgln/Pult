@@ -1,5 +1,6 @@
 use super::*;
 use crate::testing::TempDir;
+use std::fs;
 use std::os::unix::fs::PermissionsExt;
 
 /// A field name, a bad value for it, and how that changes the expected prefs.

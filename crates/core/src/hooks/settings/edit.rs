@@ -5,30 +5,19 @@ use std::fmt;
 
 use serde_json::{Map, Value, json};
 
+use crate::hooks::HookEvent;
+
 /// The command every Pult hook entry runs.
 pub const HOOK_COMMAND: &str = "~/.pult/bin/pult hook";
 
-/// The hook events Pult registers for, in the order new event keys are added.
-pub const EVENTS: [&str; 12] = [
-    "SessionStart",
-    "UserPromptSubmit",
-    "PreToolUse",
-    "PostToolUse",
-    "PostToolUseFailure",
-    "PermissionRequest",
-    "Notification",
-    "Stop",
-    "StopFailure",
-    "SubagentStart",
-    "SubagentStop",
-    "SessionEnd",
-];
+/// The hook events Pult registers for, in the order new event keys are added: all it knows.
+pub const EVENTS: [HookEvent; 12] = HookEvent::ALL;
 
 /// The timeout of every Pult hook entry, in seconds.
-pub const TIMEOUT_SECS: u64 = 5;
+pub(super) const TIMEOUT_SECS: u64 = 5;
 
 /// The one event whose Pult entry runs synchronously (no `"async": true`).
-const SYNC_EVENT: &str = "SessionStart";
+const SYNC_EVENT: HookEvent = HookEvent::SessionStart;
 
 /// Whether Pult's current entries are in the settings.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,11 +56,11 @@ impl fmt::Display for EditError {
 impl std::error::Error for EditError {}
 
 /// Pult's group for `event`: one command handler, no `matcher`.
-pub fn group(event: &str) -> Value {
+pub fn group(event: HookEvent) -> Value {
     json!({ "hooks": [handler(event)] })
 }
 
-fn handler(event: &str) -> Value {
+fn handler(event: HookEvent) -> Value {
     let mut handler =
         json!({ "type": "command", "command": HOOK_COMMAND, "timeout": TIMEOUT_SECS });
     if event != SYNC_EVENT {
@@ -90,10 +79,10 @@ pub fn install(settings: &Value) -> Result<Value, EditError> {
         _ => Map::new(),
     };
     for event in EVENTS {
-        match hooks.get_mut(event) {
+        match hooks.get_mut(event.as_str()) {
             Some(Value::Array(groups)) => groups.push(group(event)),
             _ => {
-                hooks.insert(event.to_string(), json!([group(event)]));
+                hooks.insert(event.as_str().to_string(), json!([group(event)]));
             }
         }
     }
@@ -114,7 +103,8 @@ pub fn installed(settings: &Value) -> Installed {
     let hooks = settings.get("hooks");
     let missing: Vec<&'static str> = EVENTS
         .into_iter()
-        .filter(|event| !has_current(hooks.and_then(|h| h.get(event)), event))
+        .filter(|&event| !has_current(hooks.and_then(|h| h.get(event.as_str())), event))
+        .map(HookEvent::as_str)
         .collect();
     match missing.len() {
         0 => Installed::All,
@@ -123,7 +113,7 @@ pub fn installed(settings: &Value) -> Installed {
     }
 }
 
-fn has_current(groups: Option<&Value>, event: &str) -> bool {
+fn has_current(groups: Option<&Value>, event: HookEvent) -> bool {
     let wanted = handler(event);
     groups.and_then(Value::as_array).is_some_and(|groups| {
         groups.iter().any(|group| {

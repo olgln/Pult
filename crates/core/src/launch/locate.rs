@@ -4,6 +4,8 @@
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
+use crate::tmux::is_executable;
+
 /// The program started for a conversation.
 pub const DEFAULT_PROGRAM: &str = "claude";
 
@@ -14,7 +16,7 @@ pub fn locate_claude(path_var: Option<&OsStr>, home: &Path) -> Option<PathBuf> {
 }
 
 /// Every place [`locate_claude`] looks, in order.
-pub fn claude_candidates(path_var: Option<&OsStr>, home: &Path) -> Vec<PathBuf> {
+pub(super) fn claude_candidates(path_var: Option<&OsStr>, home: &Path) -> Vec<PathBuf> {
     let from_path = path_var
         .into_iter()
         .flat_map(std::env::split_paths)
@@ -31,9 +33,5 @@ pub fn claude_candidates(path_var: Option<&OsStr>, home: &Path) -> Vec<PathBuf> 
 
 /// The first candidate that is a file with an execute bit (symlinks are followed).
 pub(super) fn first_executable(candidates: impl IntoIterator<Item = PathBuf>) -> Option<PathBuf> {
-    use std::os::unix::fs::PermissionsExt;
-    candidates.into_iter().find(|path| {
-        path.metadata()
-            .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-    })
+    candidates.into_iter().find(|path| is_executable(path))
 }

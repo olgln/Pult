@@ -1,4 +1,5 @@
-//! A scratch folder under the system temp folder, unique per test, removed when dropped.
+//! A scratch folder under the system temp folder, unique per test, removed when dropped,
+//! and the names in a folder.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -23,6 +24,21 @@ impl TempDir {
     pub fn path(&self) -> &Path {
         &self.0
     }
+}
+
+/// The names of the entries directly in `dir`, sorted.
+pub fn names(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(dir)
+        .expect("read the folder")
+        .map(|e| {
+            e.expect("read an entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    names.sort();
+    names
 }
 
 impl Drop for TempDir {

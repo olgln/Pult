@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use super::super::locate::first_executable;
+use super::super::locate::{claude_candidates, first_executable};
 use super::*;
 use crate::testing::TempDir;
 

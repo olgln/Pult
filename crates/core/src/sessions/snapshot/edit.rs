@@ -6,7 +6,8 @@ use std::io;
 
 use super::Snapshotter;
 use crate::hooks::state::Seen;
-use crate::sessions::labels::{Labels, is_valid_id};
+use crate::safe_id::is_safe_id;
+use crate::sessions::labels::Labels;
 
 impl Snapshotter {
     /// Notes that the user looked at conversation `id` at `now_ms`, so a turn that finished
@@ -35,7 +36,7 @@ impl Snapshotter {
 
     /// Loads the labels, applies `change` and saves them when it reports a change.
     fn change_labels(&self, id: &str, change: impl FnOnce(&mut Labels) -> bool) -> io::Result<()> {
-        if !is_valid_id(id) {
+        if !is_safe_id(id) {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 format!("not a conversation id: {id:?}"),

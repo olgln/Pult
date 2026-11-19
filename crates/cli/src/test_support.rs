@@ -40,7 +40,8 @@ impl Home {
         Home(TempDir::new("cli"))
     }
 
-    /// One history file and one running background job.
+    /// One history file and one running background job with its job state (without one, a
+    /// `bg` entry with no history file is a spare worker and gets no row).
     pub fn with_sessions() -> Self {
         let home = Home::empty();
         let project = home.path().join(".claude/projects/-home-dev-acme-api");
@@ -50,6 +51,10 @@ impl Home {
         let registry = home.path().join(".claude/sessions");
         fs::create_dir_all(&registry).unwrap();
         fs::copy(fixture("registry/4243.json"), registry.join("4243.json")).unwrap();
+        let job = home.path().join(".claude/jobs/a1b2c3d4");
+        fs::create_dir_all(&job).unwrap();
+        let state = format!(r#"{{"state":"working","sessionId":"{JOB_ID}"}}"#);
+        fs::write(job.join("state.json"), state).unwrap();
         home
     }
 

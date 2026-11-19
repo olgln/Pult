@@ -13,6 +13,7 @@ mod hooks;
 mod job;
 mod process;
 mod project;
+mod spare;
 mod stub;
 mod title;
 

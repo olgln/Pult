@@ -16,6 +16,9 @@
 //! `assistant` record, e.g. a stub holding only titles) gets no row unless something may run
 //! it: there is nothing to open or resume. A background job on it keeps it listed.
 //!
+//! A spare background worker (`spare`) gets no row either: Claude Code keeps it warm for the
+//! next background job, and it holds no conversation yet.
+//!
 //! A background job never creates a row either, and never changes a row's status or
 //! liveness (those stay with the registry and the hooks); it only fills in `job`.
 //!
@@ -26,6 +29,7 @@ mod activity;
 mod hooks;
 mod process;
 mod project;
+mod spare;
 mod title;
 
 use std::cmp::Reverse;
@@ -42,6 +46,7 @@ use activity::{history_rank, last_activity};
 use hooks::{hooks_by_id, lamp, unclaimed_liveness};
 use process::{Claim, claims_by_id, locate, row_liveness};
 use project::ProjectNames;
+use spare::is_spare_worker;
 
 pub use hooks::RECENT_HOOK_MS;
 pub use project::UNKNOWN_PROJECT;
@@ -83,18 +88,17 @@ pub fn resolve(sources: &Sources) -> Vec<Session> {
     ids.dedup();
     let mut rows: Vec<Session> = ids
         .into_iter()
-        .map(|id| {
+        .filter_map(|id| {
             let claims = claims.get(id).map_or(&[][..], Vec::as_slice);
             let hook = hooks.get(id).copied();
             let job = jobs.get(id).copied();
             let history = history.get(id).copied();
-            (
-                history,
-                build_row(id, history, claims, hook, job, sources, &names),
-            )
+            if is_spare_worker(history, claims, job) {
+                return None;
+            }
+            let row = build_row(id, history, claims, hook, job, sources, &names);
+            (!is_empty_stub(history, &row)).then_some(row)
         })
-        .filter(|(history, row)| !is_empty_stub(*history, row))
-        .map(|(_, row)| row)
         .collect();
     rows.sort_by(|a, b| sort_key(a).cmp(&sort_key(b)));
     rows

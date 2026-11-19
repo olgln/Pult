@@ -53,6 +53,9 @@ fn a_session_alive_elsewhere_is_left_alone() {
     env.history(ID_A, &env.project());
     env.registry(&entry(4242, ID_A, "interactive", None));
     env.registry(&entry(4243, ID_B, "bg", None));
+    // A job state makes it a background job rather than a spare worker.
+    let state = serde_json::json!({"state": "working", "sessionId": ID_B});
+    env.home.add_job("b0000002", &state);
     let procs = running(&[4242, 4243]);
     for (id, reason) in [
         (ID_A, ElsewhereReason::OtherTerminal),

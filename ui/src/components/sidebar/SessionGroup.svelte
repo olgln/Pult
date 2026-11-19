@@ -52,7 +52,7 @@
 <section class="group" class:waiting aria-labelledby={`${id}-head`}>
   <h2 class="head">
     <span id={`${id}-head`}>{title}</span>
-    <span class="count numeric">{count}</span>
+    <span class="count numeric">({count})</span>
   </h2>
   <ul id={`${id}-list`}>
     {#each rows as session, i (session.id)}
@@ -88,7 +88,7 @@
 
   .head {
     display: flex;
-    justify-content: space-between;
+    gap: var(--space-1);
     align-items: baseline;
     padding: 0 var(--space-2) var(--space-1);
     font-size: var(--text-sm);

@@ -16,7 +16,7 @@ describe("SessionGroup", () => {
   it("is a region named by its title, with a count and a list of rows", () => {
     render(SessionGroup, { ...base, title: "acme-api", rows: sessions, count: 2, selectedId: "b" });
     const region = screen.getByRole("region", { name: "acme-api" });
-    expect(within(region).getByRole("heading", { level: 2 }).textContent).toContain("2");
+    expect(within(region).getByRole("heading", { level: 2 }).textContent).toContain("(2)");
     const items = within(region).getAllByRole("listitem");
     expect(items).toHaveLength(2);
     const current = within(region).getAllByRole("button").map((b) => b.ariaCurrent);
@@ -63,7 +63,7 @@ describe("SessionGroup", () => {
       limitHides: 6,
       ontoggle,
     });
-    expect(screen.getByRole("heading", { level: 2 }).textContent).toContain("8");
+    expect(screen.getByRole("heading", { level: 2 }).textContent).toContain("(8)");
     const more = screen.getByRole("button", { name: "Show all (8)" });
     expect(more.getAttribute("aria-expanded")).toBe("false");
     expect(more.getAttribute("aria-controls")).toBe(screen.getByRole("list").id);

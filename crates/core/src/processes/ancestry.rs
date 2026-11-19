@@ -12,11 +12,11 @@ use std::process::{Command, Stdio};
 use super::liveness::ProcessTable;
 
 /// The most parents [`ancestors`] follows; real chains from a hook to `claude` are 1 to 3.
-pub const MAX_ANCESTOR_STEPS: usize = 16;
+const MAX_ANCESTOR_STEPS: usize = 16;
 
 /// `pid` followed by its parent, grandparent and so on. Stops before pid 0 or 1 (the kernel
 /// and `launchd` are never anyone's `claude`), when a parent is unknown, when a pid repeats,
-/// and after [`MAX_ANCESTOR_STEPS`] parents.
+/// and after `MAX_ANCESTOR_STEPS` parents.
 pub fn ancestors(procs: &impl ProcessTable, pid: u32) -> Vec<u32> {
     let mut chain = vec![pid];
     let mut current = pid;

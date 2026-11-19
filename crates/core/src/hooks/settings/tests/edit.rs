@@ -1,6 +1,8 @@
 use serde_json::{Value, json};
 
 use super::{foreign, keys};
+use crate::hooks::HookEvent;
+use crate::hooks::settings::edit::TIMEOUT_SECS;
 use crate::hooks::settings::*;
 
 fn pult_handler() -> Value {
@@ -47,20 +49,20 @@ fn install_appends_after_foreign_groups_and_keeps_key_order() {
         ]
     );
     assert_eq!(hooks["PreToolUse"][0], original["hooks"]["PreToolUse"][0]);
-    assert_eq!(hooks["PreToolUse"][1], group("PreToolUse"));
+    assert_eq!(hooks["PreToolUse"][1], group(HookEvent::PreToolUse));
     assert_eq!(hooks["Stop"][0], original["hooks"]["Stop"][0]);
-    assert_eq!(hooks["Stop"][1], group("Stop"));
+    assert_eq!(hooks["Stop"][1], group(HookEvent::Stop));
     assert_eq!(
         hooks["Notification"][0],
         json!({ "matcher": "idle", "hooks": [] })
     );
-    assert_eq!(hooks["Notification"][1], group("Notification"));
+    assert_eq!(hooks["Notification"][1], group(HookEvent::Notification));
     assert_eq!(
         hooks["PreCompact"],
         json!([]),
         "events Pult does not use stay"
     );
-    assert_eq!(hooks["SessionEnd"], json!([group("SessionEnd")]));
+    assert_eq!(hooks["SessionEnd"], json!([group(HookEvent::SessionEnd)]));
     for key in keys(&original).into_iter().filter(|key| *key != "hooks") {
         assert_eq!(value[key], original[key], "{key} untouched");
     }
@@ -68,9 +70,9 @@ fn install_appends_after_foreign_groups_and_keeps_key_order() {
 
 #[test]
 fn pult_group_shape() {
-    assert_eq!(group("Stop"), json!({ "hooks": [pult_handler()] }));
+    assert_eq!(group(HookEvent::Stop), json!({ "hooks": [pult_handler()] }));
     assert_eq!(
-        group("SessionStart"),
+        group(HookEvent::SessionStart),
         json!({ "hooks": [{ "type": "command", "command": HOOK_COMMAND, "timeout": 5 }] })
     );
     assert_eq!(TIMEOUT_SECS, 5);
@@ -90,9 +92,9 @@ fn install_is_idempotent() {
 fn install_into_empty_settings_creates_every_event_in_order() {
     let value = install(&json!({ "model": "m" })).unwrap();
     assert_eq!(keys(&value), ["model", "hooks"]);
-    assert_eq!(keys(&value["hooks"]), EVENTS);
+    assert_eq!(keys(&value["hooks"]), EVENTS.map(HookEvent::as_str));
     for event in EVENTS {
-        assert_eq!(value["hooks"][event], json!([group(event)]));
+        assert_eq!(value["hooks"][event.as_str()], json!([group(event)]));
     }
     assert_eq!(installed(&value), Installed::All);
     let again = install(&value).unwrap();
@@ -116,11 +118,11 @@ fn install_replaces_an_outdated_entry_in_place() {
     assert_eq!(&keys(&value["hooks"])[..2], ["Stop", "SessionStart"]);
     assert_eq!(
         value["hooks"]["Stop"],
-        json!([foreign_group(), group("Stop")])
+        json!([foreign_group(), group(HookEvent::Stop)])
     );
     assert_eq!(
         value["hooks"]["SessionStart"],
-        json!([group("SessionStart")])
+        json!([group(HookEvent::SessionStart)])
     );
     assert_eq!(installed(&value), Installed::All);
 }

@@ -37,3 +37,38 @@ fn targets_are_exact_matches() {
     assert_eq!(n.window_target(), "=pult-dev:");
     assert_eq!(n.to_string(), "pult-dev");
 }
+
+#[test]
+fn owned_numbers_are_read_from_owned_form_names_only() {
+    for (raw, number) in [
+        ("pult-1", 1),
+        ("pult-42", 42),
+        ("pult-007", 7),
+        ("pult-0", 0),
+        ("pult-18446744073709551615", u64::MAX),
+    ] {
+        assert_eq!(SessionName::owned_number(raw), Some(number), "{raw:?}");
+    }
+    for raw in [
+        "pult-",
+        "pult-x",
+        "pult-1a",
+        "pult-+5",
+        "pult--1",
+        "pult- 1",
+        "pult-18446744073709551616",
+        "claude",
+        "1",
+        "xpult-1",
+    ] {
+        assert_eq!(SessionName::owned_number(raw), None, "{raw:?}");
+    }
+}
+
+#[test]
+fn a_session_name_serializes_as_its_text() {
+    assert_eq!(
+        serde_json::to_value(name("pult-3")).unwrap(),
+        serde_json::json!("pult-3")
+    );
+}

@@ -11,7 +11,7 @@ use crate::sessions::Session;
 use crate::tmux::{OWNED_PREFIX, SessionName};
 
 /// The shortest id prefix accepted.
-pub const MIN_PREFIX_LEN: usize = 4;
+const MIN_PREFIX_LEN: usize = 4;
 
 /// The most digits an owned session number may have.
 const MAX_NUMBER_LEN: usize = 9;
@@ -67,12 +67,15 @@ impl AttachTarget {
     }
 }
 
-/// `pult-<word>` for a number without leading zeros and at most [`MAX_NUMBER_LEN`] digits.
+/// `pult-<digits>` for a number without leading zeros and at most [`MAX_NUMBER_LEN`] digits.
 fn owned(digits: &str) -> Result<SessionName, TargetError> {
     if digits.starts_with('0') || digits.len() > MAX_NUMBER_LEN {
         return Err(TargetError::Invalid);
     }
-    SessionName::new(&format!("{OWNED_PREFIX}{digits}")).or(Err(TargetError::Invalid))
+    digits
+        .parse()
+        .map(SessionName::owned)
+        .or(Err(TargetError::Invalid))
 }
 
 /// The row whose id is `prefix`, else the only row whose id starts with it.

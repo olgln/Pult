@@ -4,6 +4,7 @@ use std::ffi::OsStr;
 use std::path::Path;
 
 use super::*;
+use crate::tmux::create::parse_resume_tags;
 
 #[test]
 fn attach_argv_is_exact_and_utf8() {
@@ -29,7 +30,7 @@ fn switch_argv_is_exact() {
 
 #[test]
 fn create_args_set_the_owned_options_in_the_same_call() {
-    let args = Tmux::create_args(&name("pult-3"), Path::new("/work/acme"), &[]).unwrap();
+    let args = Tmux::create_args(&name("pult-3"), Path::new("/work/acme"), &[], None).unwrap();
     assert_eq!(
         args,
         [
@@ -65,8 +66,8 @@ fn create_args_set_the_owned_options_in_the_same_call() {
 #[test]
 fn create_args_with_resume_tag_the_session_in_the_same_call() {
     let n = name("pult-4");
-    let args = Tmux::create_args_with_resume(&n, Path::new("/w"), &[], Some("abc-1")).unwrap();
-    let plain = Tmux::create_args(&n, Path::new("/w"), &[]).unwrap();
+    let args = Tmux::create_args(&n, Path::new("/w"), &[], Some("abc-1")).unwrap();
+    let plain = Tmux::create_args(&n, Path::new("/w"), &[], None).unwrap();
     let tag = [";", "set-option", "-t", "=pult-4:", "@pult_resume", "abc-1"];
     assert_eq!(&args[12..18], tag);
     let mut without = args.clone();
@@ -96,7 +97,7 @@ fn create_args_pass_the_command_as_separate_words() {
         "--resume".to_string(),
         "a b;c".to_string(),
     ];
-    let args = Tmux::create_args(&name("pult-1"), Path::new("/w"), &cmd).unwrap();
+    let args = Tmux::create_args(&name("pult-1"), Path::new("/w"), &cmd, None).unwrap();
     assert_eq!(&args[6..9], ["claude", "--resume", "a b;c"]);
     assert_eq!(args[9], ";");
 }
@@ -106,7 +107,7 @@ fn create_args_reject_a_non_utf8_cwd() {
     use std::os::unix::ffi::OsStrExt;
     let cwd = Path::new(OsStr::from_bytes(b"/w/\xff"));
     assert_eq!(
-        Tmux::create_args(&name("pult-1"), cwd, &[]),
+        Tmux::create_args(&name("pult-1"), cwd, &[], None),
         Err(TmuxError::InvalidPath(cwd.to_path_buf()))
     );
 }

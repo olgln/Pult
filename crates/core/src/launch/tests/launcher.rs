@@ -227,6 +227,22 @@ fn a_program_that_reads_as_an_option_is_refused() {
 }
 
 #[test]
+fn a_launcher_for_claude_starts_the_program_found_or_nothing() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+    let tmux = Tmux::new("tmux");
+    let found = Launcher::for_claude(tmux.clone(), Some(Path::new("/opt/x/claude")));
+    assert_eq!(found.program(), Some("/opt/x/claude"));
+    assert_eq!(Launcher::for_claude(tmux.clone(), None).program(), None);
+    // A path that reads as an option is never started.
+    let option = Launcher::for_claude(tmux.clone(), Some(Path::new("-claude")));
+    assert_eq!(option.program(), None);
+    // Neither is one that is not UTF-8.
+    let odd = PathBuf::from(OsStr::from_bytes(b"/opt/\xff/claude"));
+    assert_eq!(Launcher::for_claude(tmux, Some(&odd)).program(), None);
+}
+
+#[test]
 fn without_a_program_nothing_starts_but_running_sessions_attach() {
     let mut env = Env::new();
     env.history(ID_A, &env.project());
@@ -246,7 +262,7 @@ fn without_a_program_nothing_starts_but_running_sessions_attach() {
     let sleeper = ["/bin/sleep".to_string(), "600".to_string()];
     env.server
         .tmux()
-        .create_owned_session_with_resume(&name("pult-1"), &env.project(), &sleeper, Some(ID_A))
+        .create_owned_session(&name("pult-1"), &env.project(), &sleeper, Some(ID_A))
         .unwrap();
     assert_eq!(env.open(ID_A, &running(&[])), attach(name("pult-1"), false));
     env.finish();

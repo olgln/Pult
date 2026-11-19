@@ -10,7 +10,7 @@
 
 use std::path::{Path, PathBuf};
 
-use serde::{Serialize, Serializer};
+use serde::Serialize;
 
 use super::id::is_valid_id;
 use crate::sessions::{Place, ProcessKind, Session, SessionLiveness, Status};
@@ -25,10 +25,7 @@ use crate::tmux::SessionName;
 )]
 pub enum OpenAction {
     /// Live in a tmux pane: attach to that tmux session.
-    Attach {
-        #[serde(serialize_with = "serialize_name")]
-        tmux_session: SessionName,
-    },
+    Attach { tmux_session: SessionName },
     /// Live outside tmux: leave it alone and show a message.
     Elsewhere { reason: ElsewhereReason },
     /// No live process: start `claude --resume <id>` in a new owned tmux session in `cwd`.
@@ -73,10 +70,6 @@ impl OpenAction {
             OpenAction::Attach { .. } | OpenAction::Start { .. } => None,
         }
     }
-}
-
-fn serialize_name<S: Serializer>(name: &SessionName, serializer: S) -> Result<S::Ok, S::Error> {
-    serializer.serialize_str(name.as_str())
 }
 
 pub(super) fn unknown(why: &str) -> OpenAction {

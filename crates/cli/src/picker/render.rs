@@ -12,7 +12,7 @@ use pult_core::sessions::Status;
 
 use super::items::Item;
 use super::state::State;
-use crate::output::{age, cut, place_tag, status_name};
+use crate::output::{age, cut, place_tag};
 
 pub const HEADER: &str = "pult — pick a session";
 pub const FOOTER: &str = "↑↓ move · Enter open · type to filter · Esc quit";
@@ -68,7 +68,7 @@ fn row(state: &State, position: usize, now_ms: u64, width: usize) -> String {
             ..
         } => {
             let (on, off) = colour(*status);
-            line.put(&format!("{:<11}", status_name(*status)), on, off);
+            line.put(&format!("{:<11}", status.as_str()), on, off);
             line.put(&format!(" {:<10} {project}  ", place_tag(*place)), "", "");
             let age = format!("  {}", age(*since, now_ms));
             let room = line.left.saturating_sub(age.chars().count());

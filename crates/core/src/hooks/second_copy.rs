@@ -10,12 +10,10 @@
 
 use std::path::Path;
 
+use super::HookEvent;
 use super::state::HookInput;
 use crate::processes::{Liveness, ProcessTable, RegistryEntry, ancestors, is_alive, read_dir};
-use crate::tmux::OWNED_PREFIX;
-
-/// The event that starts or resumes a conversation in a process.
-const SESSION_START: &str = "SessionStart";
+use crate::tmux::SessionName;
 
 /// Another live process that already runs the conversation.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,7 +50,7 @@ pub fn message(copy: &SecondCopy) -> String {
     let pid = copy.pid;
     match copy.tmux_session.as_deref() {
         Some(name) => {
-            let go = match owned_number(name) {
+            let go = match SessionName::owned_number(name) {
                 Some(n) => format!("pult attach {n}"),
                 None => format!("tmux attach -t {name}"),
             };
@@ -68,15 +66,6 @@ pub fn message(copy: &SecondCopy) -> String {
     }
 }
 
-/// The `n` of an owned-style name `pult-<n>`.
-fn owned_number(name: &str) -> Option<u64> {
-    let digits = name.strip_prefix(OWNED_PREFIX)?;
-    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    digits.parse().ok()
-}
-
 /// The whole check for one hook event: the warning when `event_json` is a `SessionStart`
 /// whose conversation already runs in another live process, else `None`. `sessions_dir` is
 /// Claude Code's registry folder, `hook_parent` the hook process's parent pid. The registry
@@ -88,7 +77,7 @@ pub fn check(
     procs: &impl ProcessTable,
 ) -> Option<String> {
     let input = HookInput::parse(event_json)?;
-    if input.event != SESSION_START {
+    if HookEvent::parse(&input.event) != Some(HookEvent::SessionStart) {
         return None;
     }
     let own = ancestors(procs, hook_parent?);

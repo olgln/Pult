@@ -20,7 +20,7 @@ use super::argv::{new_session_argv, start_argv};
 use super::decision::{OpenAction, open_action, recheck};
 use super::guard::just_started;
 use super::locate::DEFAULT_PROGRAM;
-use super::opened::{Opened, attach, unknown};
+use super::opened::{NOT_LISTED, Opened, attach, cannot_list, unknown};
 use crate::processes::ProcessTable;
 use crate::sessions::{Session, Snapshotter};
 use crate::tmux::{SessionName, Tmux};
@@ -55,6 +55,17 @@ impl Launcher {
         })
     }
 
+    /// A launcher on `tmux` starting the `claude` found at `claude`, or one that starts
+    /// nothing (only attaches) when it is `None`, not UTF-8, or refused by
+    /// [`Launcher::with_program`].
+    pub fn for_claude(tmux: Tmux, claude: Option<&Path>) -> Self {
+        let base = Launcher::new(tmux);
+        claude
+            .and_then(Path::to_str)
+            .and_then(|program| base.clone().with_program(program))
+            .unwrap_or_else(|| base.without_program())
+    }
+
     /// The same launcher with no program to start: every start answers
     /// [`CLAUDE_NOT_FOUND`](super::CLAUDE_NOT_FOUND); attaching to running sessions still
     /// works.
@@ -79,7 +90,7 @@ impl Launcher {
     ) -> Opened {
         let rows = snap.snapshot(procs);
         let Some(row) = find(&rows, session_id) else {
-            return unknown("This session is not in the list any more.");
+            return unknown(NOT_LISTED);
         };
         match open_action(row) {
             OpenAction::Start { session_id, cwd } => {
@@ -109,7 +120,7 @@ impl Launcher {
         match just_started(&self.tmux, id, rows) {
             Ok(Some(session)) => return attach(session, false),
             Ok(None) => {}
-            Err(err) => return unknown(format!("Cannot list the tmux sessions: {err}")),
+            Err(err) => return cannot_list(&err),
         }
         let before = OpenAction::Start {
             session_id: id.to_string(),

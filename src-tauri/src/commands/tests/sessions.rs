@@ -9,11 +9,13 @@ use pult_core::hooks::state::HookStatus;
 use pult_core::launch::{CLAUDE_NOT_FOUND, ElsewhereReason};
 use pult_core::sessions::Status;
 use pult_core::testing::{hook_record, session_name};
+use pult_core::time::now_ms;
 
 use super::super::terminal::{terminal_close, terminal_write};
 use super::setup::{ID_A, ID_B, Setup, WAIT, attached, unknown};
 use super::{invoke, window_on};
-use crate::sessions::{SessionFeed, now_ms};
+
+use crate::sessions::SessionFeed;
 use crate::test_support::{TempHome, exited, output, recording_subscriber};
 
 #[test]
@@ -150,7 +152,7 @@ fn without_claude_nothing_starts_but_a_running_session_is_attached() {
     let name = session_name("pult-1");
     s.server
         .tmux()
-        .create_owned_session_with_resume(&name, &s.project(), &sleeper, Some(ID_A))
+        .create_owned_session(&name, &s.project(), &sleeper, Some(ID_A))
         .unwrap();
     assert_eq!(s.open(ID_A), attached("pult-1", false));
     let (_, messages) = s.terminal("pult-1");

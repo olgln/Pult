@@ -32,10 +32,14 @@ Tauri 2, Rust, Svelte 5, xterm.js, tmux.
 ```
 crates/core/        pult-core: all session logic, no Tauri and no UI. Dependencies point one
                     way: launch -> sessions -> hooks, history, processes, tmux -> time, log
-  src/time.rs       the one place that parses dates and times
-  src/log.rs        log lines with a local timestamp
+  src/time.rs       the clock in milliseconds, calendar arithmetic, and the one place that
+                    parses dates and times
+  src/log.rs        log lines with a local timestamp; the local time zone's offset
   src/atomic.rs     writing a file through a temp file and a rename
+  src/safe_id.rs    conversation ids safe as a file name or a key
+  src/text.rs       collapsing whitespace and cutting text to a length in characters
   src/hooks/        Claude Code hooks
+    event.rs        the hook event names Pult knows (`HookEvent`); others are ignored
     second_copy/    the warning on `SessionStart` when the conversation already runs in
                     another live `claude` process (the hook's own one excluded)
     state/          the status record of a conversation: the hook's input, the short

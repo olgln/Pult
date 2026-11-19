@@ -31,7 +31,7 @@ use crate::processes::{Liveness, RegistryEntry};
 use crate::tmux::SessionInfo;
 use activity::{history_rank, last_activity};
 use hooks::{hooks_by_id, lamp, unclaimed_liveness};
-use process::{Claim, claims_by_id, locate, process_kind, row_liveness};
+use process::{Claim, claims_by_id, locate, row_liveness};
 use project::ProjectNames;
 
 pub use hooks::RECENT_HOOK_MS;
@@ -132,7 +132,7 @@ fn build_row(
         conflict: claims.len() > 1,
         pids: claims.iter().map(|c| c.entry.pid).collect(),
         tmux_session: located.and_then(|l| l.tmux_session),
-        kind: primary.map(|c| process_kind(&c.entry.kind)),
+        kind: primary.map(|c| c.entry.kind),
         archived: sources.labels.is_archived(id),
     }
 }

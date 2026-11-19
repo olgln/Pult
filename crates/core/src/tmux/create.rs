@@ -15,11 +15,11 @@ pub struct ResumeTag {
 }
 
 /// The format of [`Tmux::resume_tags`]: name, owned option, resume option, tab-separated.
-pub const RESUME_FORMAT: &str = "#{session_name}\t#{@pult_owned}\t#{@pult_resume}";
+pub(super) const RESUME_FORMAT: &str = "#{session_name}\t#{@pult_owned}\t#{@pult_resume}";
 
 /// Parses `list-sessions -F RESUME_FORMAT` output. Only owned sessions (prefix and option)
 /// with a safe name and a non-empty resume id are kept; other lines are skipped.
-pub fn parse_resume_tags(output: &str) -> Vec<ResumeTag> {
+pub(super) fn parse_resume_tags(output: &str) -> Vec<ResumeTag> {
     output
         .lines()
         .filter_map(|line| {
@@ -44,21 +44,12 @@ impl Tmux {
     }
 
     /// The arguments that create an owned session, detached, in `cwd`, and set its options
-    /// in the same tmux call (so it is never visible without the owned flag).
+    /// in the same tmux call (so it is never visible without the owned flag), including
+    /// [`RESUME_OPTION`] set to `resume_id` when given.
     ///
     /// An empty `command` runs the user's default shell. Note tmux's rule: a command of
     /// exactly one word is run through `sh -c`; two or more words are executed directly.
     pub fn create_args(
-        name: &SessionName,
-        cwd: &Path,
-        command: &[String],
-    ) -> Result<Vec<String>, TmuxError> {
-        Self::create_args_with_resume(name, cwd, command, None)
-    }
-
-    /// [`Tmux::create_args`], also setting [`RESUME_OPTION`] to `resume_id` when given, in
-    /// the same tmux call.
-    pub fn create_args_with_resume(
         name: &SessionName,
         cwd: &Path,
         command: &[String],
@@ -78,26 +69,16 @@ impl Tmux {
         Ok(args)
     }
 
-    /// Creates an owned session (see [`Tmux::create_args`]).
-    pub fn create_owned_session(
-        &self,
-        name: &SessionName,
-        cwd: &Path,
-        command: &[String],
-    ) -> Result<(), TmuxError> {
-        self.create_owned_session_with_resume(name, cwd, command, None)
-    }
-
     /// Creates an owned session, tagged with `resume_id` when given (see
-    /// [`Tmux::create_args_with_resume`]).
-    pub fn create_owned_session_with_resume(
+    /// [`Tmux::create_args`]).
+    pub fn create_owned_session(
         &self,
         name: &SessionName,
         cwd: &Path,
         command: &[String],
         resume_id: Option<&str>,
     ) -> Result<(), TmuxError> {
-        let args = Self::create_args_with_resume(name, cwd, command, resume_id)?;
+        let args = Self::create_args(name, cwd, command, resume_id)?;
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
         self.run_ok(&args).map(drop)
     }

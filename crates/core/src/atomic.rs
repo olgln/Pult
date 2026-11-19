@@ -3,7 +3,10 @@
 //! The new bytes go to a hidden temporary file beside the target (`.<name>.<pid>-<n>.tmp`,
 //! unique per process and call, so concurrent writers never share one), which is then
 //! renamed over the target. A rename within one folder is atomic on the same file system.
+//! Pult's own small JSON files are written with [`write_private`] and read back with
+//! [`read_json_or_default`].
 
+use serde::de::DeserializeOwned;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
@@ -15,6 +18,9 @@ static COUNTER: AtomicU64 = AtomicU64::new(0);
 
 /// The ending of every temporary file [`write_atomic`] creates.
 const TEMP_SUFFIX: &str = ".tmp";
+
+/// Permissions of a file only the user may read and write.
+const PRIVATE_MODE: u32 = 0o600;
 
 /// Writes `bytes` to `path` atomically with exactly the Unix permissions `mode`, creating
 /// the parent folder when it is missing. The temporary file is removed when anything fails.
@@ -32,6 +38,22 @@ pub(crate) fn write_atomic(path: &Path, bytes: &[u8], mode: u32) -> io::Result<(
     written
 }
 
+/// Writes `text` and a final newline to `path` atomically, readable by the user only
+/// (0600), creating the parent folder when it is missing.
+pub(crate) fn write_private(path: &Path, mut text: String) -> io::Result<()> {
+    text.push('\n');
+    write_atomic(path, text.as_bytes(), PRIVATE_MODE)
+}
+
+/// The JSON value in the file `path`; the type's default when the file is missing,
+/// unreadable or not valid JSON of that type.
+pub(crate) fn read_json_or_default<T: DeserializeOwned + Default>(path: &Path) -> T {
+    fs::read_to_string(path)
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
 /// Whether `name` looks like one of [`write_atomic`]'s temporary files.
 pub(crate) fn is_temp_name(name: &str) -> bool {
     name.starts_with('.') && name.ends_with(TEMP_SUFFIX)
@@ -44,7 +66,7 @@ fn temp_name(name: &str) -> String {
 }
 
 /// Creates `path` (failing if it exists) with `bytes` and exactly `mode`, synced to disk.
-fn write_new(path: &Path, bytes: &[u8], mode: u32) -> io::Result<()> {
+pub(crate) fn write_new(path: &Path, bytes: &[u8], mode: u32) -> io::Result<()> {
     let mut file = OpenOptions::new()
         .write(true)
         .create_new(true)

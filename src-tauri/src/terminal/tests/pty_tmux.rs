@@ -18,7 +18,7 @@ fn server_with(name: &str, command: &[&str]) -> (PrivateServer, SessionName) {
     let name = session_name(name);
     server
         .tmux()
-        .create_owned_session(&name, server.dir(), &words(command))
+        .create_owned_session(&name, server.dir(), &words(command), None)
         .unwrap();
     (server, name)
 }

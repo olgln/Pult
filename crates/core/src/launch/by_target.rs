@@ -2,7 +2,7 @@
 //! started; a conversation goes through [`Launcher::open`] with all its safety steps.
 
 use super::launcher::Launcher;
-use super::opened::{Opened, attach, unknown};
+use super::opened::{Opened, attach, cannot_list, unknown};
 use super::target::{AttachTarget, resolve_conversation};
 use crate::processes::ProcessTable;
 use crate::sessions::Snapshotter;
@@ -32,7 +32,7 @@ impl Launcher {
     fn attach_owned(&self, name: &SessionName) -> Opened {
         let sessions = match self.tmux.list_sessions() {
             Ok(sessions) => sessions,
-            Err(err) => return unknown(format!("Cannot list the tmux sessions: {err}")),
+            Err(err) => return cannot_list(&err),
         };
         match sessions.iter().find(|s| s.name == name.as_str()) {
             Some(info) if info.is_owned() => attach(name.clone(), false),

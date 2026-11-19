@@ -1,3 +1,4 @@
+use super::cache::CACHE_VERSION;
 use super::*;
 use crate::history::transcript::read_meta;
 use crate::testing::TempDir;
@@ -397,4 +398,17 @@ fn bad_caches_load_empty() {
         assert_eq!(Index::load(&dir.cache()), Index::default(), "{text}");
     }
     assert_eq!(Index::load(dir.path()), Index::default());
+}
+
+#[test]
+fn a_transcript_name_is_an_id_dot_jsonl() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+    assert_eq!(transcript_id(Path::new("abc.jsonl")), Some("abc"));
+    assert_eq!(transcript_id(Path::new("/p/x/a.b.jsonl")), Some("a.b"));
+    for other in [".jsonl", "jsonl", "abc.json", "abc.JSONL", "abc.jsonl.bak"] {
+        assert_eq!(transcript_id(Path::new(other)), None, "{other}");
+    }
+    let odd = Path::new(OsStr::from_bytes(b"a\xff.jsonl"));
+    assert_eq!(transcript_id(odd), None);
 }

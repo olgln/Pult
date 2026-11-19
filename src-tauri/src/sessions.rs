@@ -18,7 +18,7 @@ pub use open::{new_session, open_session};
 pub use watch::{Timing, watch_feed};
 
 #[cfg(test)]
-pub use feed::{Subscriber, now_ms};
+pub use feed::Subscriber;
 
 #[cfg(test)]
 mod tests;

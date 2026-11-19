@@ -14,7 +14,7 @@ fn a_name_taken_in_a_race_moves_on_to_the_next_name() {
     let env = Env::new();
     let tmux = env.server.tmux();
     let sleeper = ["/bin/sleep".to_string(), "600".to_string()];
-    tmux.create_owned_session(&name("pult-1"), &env.project(), &sleeper)
+    tmux.create_owned_session(&name("pult-1"), &env.project(), &sleeper, None)
         .unwrap();
     // The list was read before pult-1 appeared.
     let command = env
@@ -25,7 +25,7 @@ fn a_name_taken_in_a_race_moves_on_to_the_next_name() {
     assert_eq!(opened, started("pult-2"));
     assert_eq!(env.runs(1)[0].args, ["-p"]);
 
-    tmux.create_owned_session(&name("pult-3"), &env.project(), &sleeper)
+    tmux.create_owned_session(&name("pult-3"), &env.project(), &sleeper, None)
         .unwrap();
     let stale = [SessionInfo {
         name: "pult-1".into(),

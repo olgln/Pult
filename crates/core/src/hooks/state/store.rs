@@ -5,13 +5,13 @@
 //! reader sees the old record or the new one, never a mix. Two handlers of one conversation
 //! racing each other may lose one event (the later write wins); a file is never corrupted.
 
-use super::input::is_safe_session_id;
 use super::{Env, HookInput, HookState, apply};
-use crate::atomic::{is_temp_name, write_atomic};
+use crate::atomic::{is_temp_name, write_private};
+use crate::safe_id::is_safe_id;
+use crate::time::unix_ms;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
 
 /// A record that ended (`SessionEnd`) longer ago than this is removed by [`cleanup`]: one day.
 pub const ENDED_MAX_AGE_MS: u64 = 24 * 60 * 60 * 1000;
@@ -23,20 +23,17 @@ pub const STALE_MAX_AGE_MS: u64 = 30 * ENDED_MAX_AGE_MS;
 /// by [`cleanup`]: one day, so a write in progress is never touched.
 const LEFTOVER_MAX_AGE_MS: u64 = ENDED_MAX_AGE_MS;
 
-/// Records are readable by the user only.
-const RECORD_MODE: u32 = 0o600;
-
 const RECORD_SUFFIX: &str = ".json";
 
 /// The record file of `session_id` in `dir`: `<dir>/<session_id>.json`.
-pub fn state_file(dir: &Path, session_id: &str) -> PathBuf {
+pub(super) fn state_file(dir: &Path, session_id: &str) -> PathBuf {
     dir.join(format!("{session_id}{RECORD_SUFFIX}"))
 }
 
 /// The stored record of `session_id`; `None` when the id is not a safe file name, or the
 /// file is missing, unreadable, not a record or the record of another conversation.
 pub fn read(dir: &Path, session_id: &str) -> Option<HookState> {
-    if !is_safe_session_id(session_id) {
+    if !is_safe_id(session_id) {
         return None;
     }
     load(&state_file(dir, session_id)).filter(|state| state.session_id == session_id)
@@ -45,19 +42,13 @@ pub fn read(dir: &Path, session_id: &str) -> Option<HookState> {
 /// Stores `state` in its record file, atomically and readable by the user only; refuses a
 /// session id that is not a safe file name.
 pub fn write(dir: &Path, state: &HookState) -> io::Result<()> {
-    if !is_safe_session_id(&state.session_id) {
+    if !is_safe_id(&state.session_id) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "the session id is not a safe file name",
         ));
     }
-    let mut json = state.to_json();
-    json.push('\n');
-    write_atomic(
-        &state_file(dir, &state.session_id),
-        json.as_bytes(),
-        RECORD_MODE,
-    )
+    write_private(&state_file(dir, &state.session_id), state.to_json())
 }
 
 /// Every valid record directly in `dir`, sorted by session id: a regular `<id>.json` file
@@ -125,9 +116,15 @@ fn files(dir: &Path) -> impl Iterator<Item = (PathBuf, String)> {
         })
 }
 
+/// The session id a file named `name` must hold to be read as a record: `<id>` of
+/// `<id>.json`; `None` for a name that is never a record.
+pub fn record_id(name: &str) -> Option<&str> {
+    name.strip_suffix(RECORD_SUFFIX)
+}
+
 /// The record in `path` when its name is `<id>.json` and it holds the record of `<id>`.
 fn record_in(path: &Path, name: &str) -> Option<HookState> {
-    let stem = name.strip_suffix(RECORD_SUFFIX)?;
+    let stem = record_id(name)?;
     load(path).filter(|state| state.session_id == stem)
 }
 
@@ -138,7 +135,5 @@ fn load(path: &Path) -> Option<HookState> {
 
 /// When `path` was last modified, in milliseconds since the Unix epoch.
 fn modified_ms(path: &Path) -> Option<u64> {
-    let modified = fs::metadata(path).and_then(|meta| meta.modified()).ok()?;
-    let since = modified.duration_since(UNIX_EPOCH).ok()?;
-    Some(since.as_millis() as u64)
+    unix_ms(fs::metadata(path).and_then(|meta| meta.modified()).ok()?)
 }

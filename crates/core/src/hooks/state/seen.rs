@@ -4,15 +4,11 @@
 //! only: a JSON object from session id to the time, in milliseconds since the Unix epoch,
 //! the conversation was last seen. A turn that finished after that time is news.
 
-use crate::atomic::write_atomic;
+use crate::atomic::{read_json_or_default, write_private};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
-use std::fs;
 use std::io;
 use std::path::Path;
-
-/// The file is readable by the user only.
-const SEEN_MODE: u32 = 0o600;
 
 /// Session id → when it was last seen (ms since the Unix epoch).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -22,10 +18,7 @@ impl Seen {
     /// Reads the file leniently: a missing or invalid file gives an empty map, and an entry
     /// whose value is not a whole number of milliseconds is skipped.
     pub fn load(path: &Path) -> Seen {
-        let map: Map<String, Value> = fs::read_to_string(path)
-            .ok()
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default();
+        let map: Map<String, Value> = read_json_or_default(path);
         Seen(
             map.into_iter()
                 .filter_map(|(id, at)| Some((id, at.as_u64()?)))
@@ -57,8 +50,7 @@ impl Seen {
 
     /// Writes the map to `path` as one JSON object, atomically and readable by the user only.
     pub fn save(&self, path: &Path) -> io::Result<()> {
-        let mut json = serde_json::to_string(&self.0).expect("a map of numbers serializes");
-        json.push('\n');
-        write_atomic(path, json.as_bytes(), SEEN_MODE)
+        let json = serde_json::to_string(&self.0).expect("a map of numbers serializes");
+        write_private(path, json)
     }
 }

@@ -11,7 +11,7 @@ use serde_json::Value;
 use super::IndexedSession;
 
 /// Version of the cache file format. A cache with another version is ignored.
-pub const CACHE_VERSION: u64 = 1;
+pub(super) const CACHE_VERSION: u64 = 1;
 
 #[derive(Serialize)]
 struct CacheOut<'a> {

@@ -7,7 +7,7 @@ use serde_json::json;
 
 use super::foreign;
 use crate::hooks::settings::*;
-use crate::testing::TempDir;
+use crate::testing::{TempDir, names};
 
 const STAMP: &str = "20261119-120000";
 
@@ -17,16 +17,6 @@ fn mode(path: &Path) -> u32 {
 
 fn set_mode(path: &Path, mode: u32) {
     fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
-}
-
-/// The names in `dir`, sorted.
-fn names(dir: &Path) -> Vec<String> {
-    let mut names: Vec<String> = fs::read_dir(dir)
-        .unwrap()
-        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-        .collect();
-    names.sort();
-    names
 }
 
 /// A temp folder holding `settings.json` with `text`.
@@ -269,4 +259,17 @@ fn a_symlinked_file_is_written_through_to_its_target() {
             .is_symlink()
     );
     assert_eq!(fs::read_to_string(&target).unwrap(), plan_in.after);
+}
+
+#[test]
+fn the_backup_path_is_where_apply_puts_the_backup() {
+    let (dir, target) = with_file("settings-backup-path", "{}");
+    let link = dir.path().join("link.json");
+    std::os::unix::fs::symlink(&target, &link).unwrap();
+    let expected = backup_path(&link, STAMP);
+    assert_eq!(expected, Some(backup_of(&dir)));
+    let plan_in = plan(&link, Action::Install).unwrap();
+    assert_eq!(apply(&link, &plan_in, STAMP).unwrap(), expected);
+    // A file that does not exist has nothing to back up.
+    assert_eq!(backup_path(&dir.path().join("missing.json"), STAMP), None);
 }

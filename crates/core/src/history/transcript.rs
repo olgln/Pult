@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use crate::time;
 
 /// Longest first prompt kept, in characters.
-pub const PROMPT_CHARS: usize = 120;
+pub(crate) const PROMPT_CHARS: usize = 120;
 
 /// A line buffer that grew past this size is dropped after use instead of reused.
 const KEEP_BUFFER: usize = 1 << 20;
@@ -31,7 +31,7 @@ pub struct TranscriptMeta {
     pub custom_title: Option<String>,
     /// The last `ai-title` record (the title Claude Code generated).
     pub ai_title: Option<String>,
-    /// The first prompt the person typed, on one line, trimmed, at most [`PROMPT_CHARS`]
+    /// The first prompt the person typed, on one line, trimmed, at most `PROMPT_CHARS`
     /// characters.
     pub first_prompt: Option<String>,
     /// The last working folder seen (`cwd` of a record, or a `relocated` record).
@@ -45,7 +45,7 @@ pub struct TranscriptMeta {
 }
 
 /// Reads a whole history file from `reader`. Only I/O errors fail; bad lines are skipped.
-pub fn read_meta(mut reader: impl BufRead) -> io::Result<TranscriptMeta> {
+pub(crate) fn read_meta(mut reader: impl BufRead) -> io::Result<TranscriptMeta> {
     let mut meta = TranscriptMeta::default();
     let mut line = Vec::new();
     while reader.read_until(b'\n', &mut line)? > 0 {
@@ -60,7 +60,7 @@ pub fn read_meta(mut reader: impl BufRead) -> io::Result<TranscriptMeta> {
 
 /// Combines the result for the start of a file (`older`) with the result for the lines
 /// appended after it (`newer`), as if the whole file had been read at once.
-pub fn merge(older: TranscriptMeta, newer: TranscriptMeta) -> TranscriptMeta {
+pub(crate) fn merge(older: TranscriptMeta, newer: TranscriptMeta) -> TranscriptMeta {
     TranscriptMeta {
         custom_title: newer.custom_title.or(older.custom_title),
         ai_title: newer.ai_title.or(older.ai_title),
@@ -74,18 +74,18 @@ pub fn merge(older: TranscriptMeta, newer: TranscriptMeta) -> TranscriptMeta {
 
 impl TranscriptMeta {
     fn add_line(&mut self, line: &[u8]) {
-        let Some(head) = record::parse_head(line) else {
+        let Some(mut head) = record::parse_head(line) else {
             return;
         };
         self.records += 1;
         if head.timestamp.is_some() {
-            self.last_timestamp = newest(self.last_timestamp.take(), head.timestamp.clone());
+            self.last_timestamp = newest(self.last_timestamp.take(), head.timestamp.take());
         }
-        if let Some(cwd) = head.cwd.clone() {
-            self.cwd = Some(cwd);
+        if head.cwd.is_some() {
+            self.cwd = head.cwd.take();
         }
-        if let Some(branch) = head.git_branch.clone() {
-            self.git_branch = Some(branch);
+        if head.git_branch.is_some() {
+            self.git_branch = head.git_branch.take();
         }
         match head.kind.as_deref() {
             Some("custom-title") if head.custom_title.is_some() => {

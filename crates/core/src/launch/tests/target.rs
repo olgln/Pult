@@ -1,5 +1,6 @@
 //! Reading the word after `pult attach`, and resolving an id prefix against the rows.
 
+use super::super::id::MAX_ID_LEN;
 use super::*;
 use crate::testing::session_name;
 

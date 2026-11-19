@@ -10,10 +10,10 @@
 use std::fs::{self, DirEntry, File};
 use std::io::{self, BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
 
 use super::{IndexedSession, RefreshStats};
 use crate::history::transcript::{TranscriptMeta, merge, read_meta};
+use crate::time::unix_ms;
 
 /// A session file seen on disk, not read yet.
 pub(super) struct Found {
@@ -67,20 +67,24 @@ fn list_project(project: &DirEntry) -> Option<(String, fs::ReadDir)> {
     Some((name, fs::read_dir(project.path()).ok()?))
 }
 
-/// A session file in a project folder; `None` for anything else.
-fn session_file(project_dir: &str, entry: &DirEntry) -> Option<Found> {
-    let path = entry.path();
+/// The session id in the file name of a transcript, `<id>.jsonl`; `None` for any other
+/// name (including a bare `.jsonl` and a name that is not UTF-8).
+pub fn transcript_id(path: &Path) -> Option<&str> {
     if path.extension()? != "jsonl" {
         return None;
     }
-    let session_id = path.file_stem()?.to_str()?.to_string();
+    path.file_stem()?.to_str()
+}
+
+/// A session file in a project folder; `None` for anything else.
+fn session_file(project_dir: &str, entry: &DirEntry) -> Option<Found> {
+    let path = entry.path();
+    let session_id = transcript_id(&path)?.to_string();
     let info = entry.metadata().ok()?;
     if !info.is_file() {
         return None;
     }
-    let modified = info.modified().ok();
-    let since_epoch = modified.and_then(|time| time.duration_since(UNIX_EPOCH).ok());
-    let mtime_ms = since_epoch.map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
+    let mtime_ms = info.modified().ok().and_then(unix_ms).unwrap_or(0);
     Some(Found {
         session_id,
         project_dir: project_dir.to_string(),

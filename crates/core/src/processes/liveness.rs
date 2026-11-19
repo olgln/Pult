@@ -12,7 +12,7 @@ use super::registry::RegistryEntry;
 use crate::time;
 
 /// Start times this many seconds apart or closer count as the same process start.
-pub const START_TOLERANCE_SECS: i64 = 1;
+const START_TOLERANCE_SECS: i64 = 1;
 
 /// Time zone offsets are whole multiples of this.
 const ZONE_STEP_SECS: i64 = 15 * 60;

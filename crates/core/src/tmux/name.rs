@@ -2,10 +2,12 @@
 
 use std::fmt;
 
+use serde::{Serialize, Serializer};
+
 use super::{OWNED_PREFIX, TmuxError};
 
 /// The longest session or socket name Pult accepts.
-pub const MAX_NAME_LEN: usize = 64;
+const MAX_NAME_LEN: usize = 64;
 
 /// True for names made of ASCII letters, digits, `-`, `_` and the `extra` characters, that
 /// do not start with `-` and are at most [`MAX_NAME_LEN`] long.
@@ -34,8 +36,19 @@ impl SessionName {
     }
 
     /// The owned name `pult-<number>`; always safe, so it needs no check.
-    pub(super) fn owned(number: u64) -> Self {
+    pub(crate) fn owned(number: u64) -> Self {
         SessionName(format!("{OWNED_PREFIX}{number}"))
+    }
+
+    /// The `n` of a name of the owned form `pult-<n>`: one or more ASCII digits after the
+    /// prefix (leading zeros allowed) that fit a `u64`; `None` for any other name. Says
+    /// nothing about whether Pult owns the session (that needs the owned option too).
+    pub fn owned_number(name: &str) -> Option<u64> {
+        let digits = name.strip_prefix(OWNED_PREFIX)?;
+        if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        digits.parse().ok()
     }
 
     pub fn as_str(&self) -> &str {
@@ -51,6 +64,13 @@ impl SessionName {
     /// `set-option`, which does not accept a bare `=name`.
     pub fn window_target(&self) -> String {
         format!("={}:", self.0)
+    }
+}
+
+/// As JSON a session name is its plain text, e.g. `"pult-3"`.
+impl Serialize for SessionName {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.0)
     }
 }
 

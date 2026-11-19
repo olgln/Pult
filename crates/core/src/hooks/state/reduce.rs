@@ -8,6 +8,7 @@
 use super::detail::{clip, detail};
 use super::input::HookInput;
 use super::record::{HookState, HookStatus};
+use crate::hooks::HookEvent;
 
 /// For this long after the status became "needs you", "done" or "error", a tool event that
 /// would contradict it is taken as late and dropped.
@@ -31,29 +32,30 @@ pub struct Env {
 /// written. A `previous` record of another conversation is ignored.
 pub fn apply(previous: Option<&HookState>, input: &HookInput, env: &Env) -> Option<HookState> {
     use HookStatus::*;
+    let event = HookEvent::parse(&input.event)?;
     let prev = previous.filter(|p| p.session_id == input.session_id);
     let mut next = prev.cloned().unwrap_or_else(|| fresh(&input.session_id));
-    match input.event.as_str() {
-        "SessionStart" => {
+    match event {
+        HookEvent::SessionStart => {
             let compact = input.source.as_deref() == Some("compact") && prev.is_some();
             if !compact {
                 set(&mut next, Idle, None);
                 next.subagents = 0;
             }
         }
-        "UserPromptSubmit" => set(&mut next, Working, None),
-        event @ ("PreToolUse" | "PostToolUse" | "PostToolUseFailure") => {
+        HookEvent::UserPromptSubmit => set(&mut next, Working, None),
+        HookEvent::PreToolUse | HookEvent::PostToolUse | HookEvent::PostToolUseFailure => {
             if input.agent_id.is_some() || is_late(prev, event, env.now_ms) {
                 return None;
             }
             let activity = match event {
-                "PreToolUse" => Some(requested(input)),
+                HookEvent::PreToolUse => Some(requested(input)),
                 _ => None,
             };
             set(&mut next, Working, activity);
         }
-        "PermissionRequest" => set(&mut next, NeedsYou, Some(requested(input))),
-        "Notification" => match input.notification_type.as_deref() {
+        HookEvent::PermissionRequest => set(&mut next, NeedsYou, Some(requested(input))),
+        HookEvent::Notification => match input.notification_type.as_deref() {
             Some(
                 "permission_prompt"
                 | "elicitation_dialog"
@@ -67,30 +69,29 @@ pub fn apply(previous: Option<&HookState>, input: &HookInput, env: &Env) -> Opti
             }
             _ => return None,
         },
-        "Stop" => set(&mut next, Done, None),
-        "StopFailure" => {
+        HookEvent::Stop => set(&mut next, Done, None),
+        HookEvent::StopFailure => {
             set(&mut next, Error, None);
             next.error = Some(failure_text(input));
         }
-        event @ ("SubagentStart" | "SubagentStop") => {
+        HookEvent::SubagentStart | HookEvent::SubagentStop => {
             if prev.is_none() {
                 next.status = Working;
             }
             next.subagents = match event {
-                "SubagentStart" => next.subagents.saturating_add(1),
+                HookEvent::SubagentStart => next.subagents.saturating_add(1),
                 _ => next.subagents.saturating_sub(1),
             };
         }
-        "SessionEnd" => {
+        HookEvent::SessionEnd => {
             next.subagents = 0;
             next.tool = None;
             next.detail = None;
         }
-        _ => return None,
     }
     next.event = input.event.clone();
     next.ts = env.now_ms;
-    next.ended = input.event == "SessionEnd";
+    next.ended = event == HookEvent::SessionEnd;
     next.cwd = input.cwd.clone().or(next.cwd);
     next.pid = env.pid.or(next.pid);
     next.tmux_pane = env.tmux_pane.clone().or(next.tmux_pane);
@@ -145,11 +146,11 @@ fn requested(input: &HookInput) -> Activity {
 }
 
 /// Whether a tool event contradicts a status set less than [`LATE_EVENT_MS`] ago.
-fn is_late(prev: Option<&HookState>, event: &str, now_ms: u64) -> bool {
+fn is_late(prev: Option<&HookState>, event: HookEvent, now_ms: u64) -> bool {
     prev.is_some_and(|p| {
         let blocks = match p.status {
             HookStatus::Done | HookStatus::Error => true,
-            HookStatus::NeedsYou => event == "PreToolUse",
+            HookStatus::NeedsYou => event == HookEvent::PreToolUse,
             _ => false,
         };
         blocks && now_ms.saturating_sub(p.status_since) < LATE_EVENT_MS

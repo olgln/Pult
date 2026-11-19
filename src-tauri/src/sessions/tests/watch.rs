@@ -10,9 +10,10 @@ use std::time::Duration;
 use pult_core::hooks::state::HookStatus;
 use pult_core::sessions::Status;
 use pult_core::testing::hook_record;
+use pult_core::time::now_ms;
 
+use super::super::SessionFeed;
 use super::super::watch::{Timing, WatchHandle, spawn_watch, watch_feed};
-use super::super::{SessionFeed, now_ms};
 use crate::test_support::{TempHome, recording_subscriber, wait_until};
 
 /// Short delays; no tick during a test.

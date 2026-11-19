@@ -6,6 +6,8 @@
 
 use serde_json::Value;
 
+use crate::text;
+
 /// The longest detail, in characters.
 const MAX_DETAIL_CHARS: usize = 60;
 
@@ -33,13 +35,7 @@ pub fn detail(tool_name: &str, tool_input: Option<&Value>) -> Option<String> {
 
 /// `text` with whitespace runs collapsed to one space and trimmed, cut to `max_chars`
 /// characters (not bytes) with a trailing `…` when cut; `None` when nothing is left.
-pub(super) fn clip(text: &str, max_chars: usize) -> Option<String> {
-    let collapsed = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    if collapsed.is_empty() {
-        return None;
-    }
-    match collapsed.char_indices().nth(max_chars) {
-        None => Some(collapsed),
-        Some((cut, _)) => Some(format!("{}…", collapsed[..cut].trim_end())),
-    }
+pub(super) fn clip(raw: &str, max_chars: usize) -> Option<String> {
+    let collapsed = text::collapse(raw);
+    (!collapsed.is_empty()).then(|| text::cut_with_ellipsis(&collapsed, max_chars))
 }

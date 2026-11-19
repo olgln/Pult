@@ -36,6 +36,18 @@ impl Status {
         Status::Error,
         Status::NotRunning,
     ];
+
+    /// The status's name as it is serialized, e.g. `needs_you`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Status::Working => "working",
+            Status::NeedsYou => "needs_you",
+            Status::Done => "done",
+            Status::Idle => "idle",
+            Status::Error => "error",
+            Status::NotRunning => "not_running",
+        }
+    }
 }
 
 /// Where a live session runs. The TS mirror is `Place` in
@@ -53,6 +65,18 @@ pub enum Place {
     Background,
 }
 
+impl Place {
+    /// The place's name as it is serialized, e.g. `background`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Place::Pult => "pult",
+            Place::External => "external",
+            Place::Terminal => "terminal",
+            Place::Background => "background",
+        }
+    }
+}
+
 /// How sure Pult is that a process runs the session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -65,15 +89,9 @@ pub enum SessionLiveness {
     NotRunning,
 }
 
-/// The kind of process that runs a session, from the registry.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ProcessKind {
-    Interactive,
-    Background,
-    /// Any other or missing value.
-    Other,
-}
+/// The kind of process that runs a session, from the registry; one type with the
+/// registry's own.
+pub use crate::processes::ProcessKind;
 
 /// What a working session is doing right now, e.g. `Bash` + `npm run build`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

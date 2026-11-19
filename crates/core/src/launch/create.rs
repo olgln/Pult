@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use super::launcher::Launcher;
-use super::opened::{CLAUDE_NOT_FOUND, Opened, attach, unknown};
+use super::opened::{CLAUDE_NOT_FOUND, Opened, attach, cannot_list, unknown};
 use crate::log::log;
 use crate::tmux::{SessionInfo, SessionName, TmuxError, next_owned_name};
 
@@ -39,7 +39,7 @@ impl Launcher {
         };
         match self.tmux.list_sessions() {
             Ok(existing) => self.create(&existing, cwd, &command, resume_id),
-            Err(err) => unknown(format!("Cannot list the tmux sessions: {err}")),
+            Err(err) => cannot_list(&err),
         }
     }
 
@@ -57,7 +57,7 @@ impl Launcher {
             let name = next_owned_name(&taken);
             let created = self
                 .tmux
-                .create_owned_session_with_resume(&name, cwd, command, resume_id);
+                .create_owned_session(&name, cwd, command, resume_id);
             match created {
                 Ok(()) => {
                     log_start(&name, resume_id);

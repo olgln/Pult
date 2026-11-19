@@ -1,6 +1,6 @@
 use super::{SESSION, load, raw};
 use crate::hooks::state::HookInput;
-use crate::hooks::state::input::is_safe_session_id;
+use crate::safe_id::is_safe_id;
 use serde_json::json;
 
 #[test]
@@ -123,14 +123,14 @@ fn refuses_what_is_not_a_hook_input() {
 
 #[test]
 fn session_ids_must_be_safe_file_names() {
-    assert!(is_safe_session_id(SESSION));
-    assert!(is_safe_session_id("a"));
-    assert!(is_safe_session_id("Demo_1-x"));
-    assert!(is_safe_session_id(&"a".repeat(128)));
+    assert!(is_safe_id(SESSION));
+    assert!(is_safe_id("a"));
+    assert!(is_safe_id("Demo_1-x"));
+    assert!(is_safe_id(&"a".repeat(128)));
     for bad in [
         "", "..", "a/b", "a\\b", "a.json", "a b", "a\nb", "é", "a\0b", "~", "a:b",
     ] {
-        assert!(!is_safe_session_id(bad), "{bad:?}");
+        assert!(!is_safe_id(bad), "{bad:?}");
     }
-    assert!(!is_safe_session_id(&"a".repeat(129)));
+    assert!(!is_safe_id(&"a".repeat(129)));
 }

@@ -10,13 +10,17 @@
 //! - [`processes`]: Claude Code's registry of running processes and whether each is alive.
 //! - [`prefs`]: Pult's own preferences (`~/.pult/prefs.json`), not Claude Code's settings.
 //! - [`tmux`]: tmux through argument vectors; owned sessions, listing, attaching.
-//! - `atomic`: replacing a file so readers never see a part of it (crate-internal).
-//! - `time`: calendar arithmetic and the two time formats Pult reads (crate-internal).
+//! - `atomic`: replacing a file so readers never see a part of it, and Pult's own small
+//!   JSON files written and read leniently (crate-internal).
+//! - `safe_id`: conversation ids safe as a file name or a key (crate-internal).
+//! - `text`: whitespace collapsed and text cut to a length in characters (crate-internal).
+//! - [`time`]: the clock in milliseconds, calendar arithmetic and the two time formats Pult
+//!   reads.
 //! - [`log`]: log lines that start with a local timestamp.
 //! - [`testing`]: helpers for tests only (the `testing` feature), never in a build.
 //!
 //! Dependencies point one way: `launch` → `sessions` → `hooks` / `history` / `processes` / `tmux` →
-//! `atomic` / `time` / `log`. An area may use any area below it, never one above; `testing`
+//! `atomic` / `safe_id` / `text` / `time` / `log`. An area may use any area below it, never one above; `testing`
 //! may use all.
 
 mod atomic;
@@ -26,10 +30,12 @@ pub mod launch;
 pub mod log;
 pub mod prefs;
 pub mod processes;
+mod safe_id;
 pub mod sessions;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
-mod time;
+mod text;
+pub mod time;
 pub mod tmux;
 
 /// Version of Pult, shared by the app and the CLI (the workspace version).

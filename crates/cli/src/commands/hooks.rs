@@ -17,9 +17,9 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use pult_core::hooks::settings::FileError;
-use pult_core::log;
+use pult_core::hooks::settings::{self, FileError};
 use pult_core::processes::ProcessTable;
+use pult_core::time::Civil;
 
 use crate::cli::{self, Hooks};
 use crate::context::Context;
@@ -76,19 +76,19 @@ pub struct Places {
 impl Places {
     pub fn in_home(home: &Path) -> Self {
         Places {
-            settings: home.join(".claude").join("settings.json"),
-            binary: home.join(".pult").join("bin").join("pult"),
+            settings: settings::settings_path(home),
+            binary: settings::handler_path(home),
         }
     }
 }
 
 /// The backup name stamp, local time `YYYYMMDD-HHMMSS`.
 fn stamp<P: ProcessTable>(ctx: &Context<P>) -> String {
-    let local_secs = (ctx.now_ms / 1000) as i64 + (ctx.utc_offset)();
-    // `YYYY-MM-DD HH:MM:SS` -> `YYYYMMDD-HHMMSS`
-    log::timestamp(local_secs)
-        .replace(['-', ':'], "")
-        .replace(' ', "-")
+    let t = Civil::from_secs((ctx.now_ms / 1000) as i64 + (ctx.utc_offset)());
+    format!(
+        "{:04}{:02}{:02}-{:02}{:02}{:02}",
+        t.year, t.month, t.day, t.hour, t.minute, t.second
+    )
 }
 
 #[cfg(test)]

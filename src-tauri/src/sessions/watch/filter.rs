@@ -1,17 +1,21 @@
 //! Which file events can change the session list, judged from paths only: registry entries
-//! (`<digits>.json`), top-level transcripts (`<project>/<name>.jsonl`) and Pult's hook
+//! (`<pid>.json`), top-level transcripts (`<project>/<name>.jsonl`) and Pult's hook
 //! records (`<session-id>.json`, not the hidden temporary files they are written through).
+//! The name rules are the core's own, so a file the core never reads triggers nothing.
 //! Runs on `notify`'s own thread for every event.
 
 use std::path::{Component, Path, PathBuf};
 
 use notify::{Event, EventKind};
+use pult_core::history::index::transcript_id;
+use pult_core::hooks::state::store;
+use pult_core::processes::is_entry_name;
 use pult_core::sessions::Paths;
 
 /// The files that can change the session list, under one root.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Layout {
-    /// `<root>/<digits>.json`.
+    /// `<root>/<pid>.json`.
     Registry,
     /// `<root>/<project>/<name>.jsonl`.
     Projects,
@@ -45,27 +49,19 @@ impl Root {
             .collect::<Option<_>>()
             .unwrap_or_default();
         match (self.layout, parts.as_slice()) {
-            (Layout::Registry, [name]) => is_registry_name(name),
-            (Layout::Projects, [_project, name]) => {
-                name.len() > ".jsonl".len() && name.ends_with(".jsonl")
-            }
+            (Layout::Registry, [name]) => is_entry_name(name),
+            (Layout::Projects, [_project, name]) => transcript_id(Path::new(name)).is_some(),
             (Layout::State, [name]) => is_record_name(name),
             _ => false,
         }
     }
 }
 
-/// `<digits>.json`, the name of a registry entry (not `.key`, not `.json.bak`).
-pub fn is_registry_name(name: &str) -> bool {
-    name.strip_suffix(".json")
-        .is_some_and(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
-}
-
 /// `<name>.json` with a non-empty `<name>` that does not start with `.`: a hook record, not
-/// one of the hidden temporary files (`.<name>.<pid>-<n>.tmp`) it is renamed from.
-pub fn is_record_name(name: &str) -> bool {
-    name.strip_suffix(".json")
-        .is_some_and(|stem| !stem.is_empty() && !stem.starts_with('.'))
+/// a hidden file. Which names hold a record is the core's rule ([`store::record_id`]);
+/// hidden names are the filter's own addition.
+fn is_record_name(name: &str) -> bool {
+    store::record_id(name).is_some_and(|stem| !stem.is_empty() && !stem.starts_with('.'))
 }
 
 /// Decides, from paths only, whether an event can change the session list.

@@ -4,7 +4,7 @@
 
 use std::fs;
 use std::io::{self, Read};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use pult_core::hooks::second_copy::{SecondCopy, message};
@@ -13,11 +13,16 @@ use pult_core::sessions::Paths;
 use pult_core::testing::{FakeProcesses, fixture, registry_entry, started_at};
 use serde_json::{Value, json};
 
-use super::{MAX_INPUT_BYTES, run, state_dir};
+use super::{MAX_INPUT_BYTES, run};
 use crate::context::Context;
 use crate::test_support::{Broken, Home, NOW_MS, PANE, PARENT_PID, ctx, run_with, tree};
 
 const SESSION: &str = "00000000-0000-4000-8000-00000000c0de";
+
+/// Where `pult hook` keeps the status records of `home`.
+fn state_dir(home: &Path) -> PathBuf {
+    Paths::from_home(home).state_dir
+}
 
 fn event(name: &str) -> Vec<u8> {
     fs::read(fixture(&format!("hooks/{name}.json"))).unwrap()

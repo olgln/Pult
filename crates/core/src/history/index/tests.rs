@@ -11,6 +11,7 @@ use std::time::{Duration, SystemTime};
 const BASIC: &str = include_str!("../../../tests/fixtures/transcripts/basic.jsonl");
 const RENAMED: &str = include_str!("../../../tests/fixtures/transcripts/renamed.jsonl");
 const MESSY: &str = include_str!("../../../tests/fixtures/transcripts/messy.jsonl");
+const CONTINUED: &str = include_str!("../../../tests/fixtures/transcripts/continued.jsonl");
 
 const PROJECT: &str = "-home-dev-acme-api";
 const ID_A: &str = "3f6c2b1e-8d4a-4c7e-9b2f-1a5d6e7c8b90";
@@ -414,24 +415,36 @@ fn a_transcript_name_is_an_id_dot_jsonl() {
 }
 
 #[test]
-fn a_cache_from_before_the_message_count_is_read_again() {
-    let dir = Scratch::new();
-    dir.put(PROJECT, &file(ID_A), BASIC);
-    let mut index = Index::default();
-    refresh(&mut index, &dir);
-    index.save(&dir.cache()).unwrap();
-    // The same cache as version 1 wrote it: no `messages` in the facts.
-    let mut old: Value = serde_json::from_slice(&fs::read(dir.cache()).unwrap()).unwrap();
-    old["version"] = 1.into();
-    for session in old["sessions"].as_array_mut().unwrap() {
-        session["meta"].as_object_mut().unwrap().remove("messages");
-    }
-    fs::write(dir.cache(), old.to_string()).unwrap();
+fn a_cache_from_an_older_version_is_read_again() {
+    // Each older version, with the facts it did not write yet.
+    let older: [(u64, &[&str]); 3] = [
+        (1, &["messages", "continued_in", "continued_at"]),
+        (2, &["continued_in", "continued_at"]),
+        (3, &["continued_at"]),
+    ];
+    for (version, missing) in older {
+        let dir = Scratch::new();
+        dir.put(PROJECT, &file(ID_A), CONTINUED);
+        let mut index = Index::default();
+        refresh(&mut index, &dir);
+        index.save(&dir.cache()).unwrap();
+        let mut old: Value = serde_json::from_slice(&fs::read(dir.cache()).unwrap()).unwrap();
+        old["version"] = version.into();
+        for session in old["sessions"].as_array_mut().unwrap() {
+            let meta = session["meta"].as_object_mut().unwrap();
+            for field in missing {
+                meta.remove(*field);
+            }
+        }
+        fs::write(dir.cache(), old.to_string()).unwrap();
 
-    let mut loaded = Index::load(&dir.cache());
-    assert_eq!(loaded, Index::default());
-    let stats = refresh(&mut loaded, &dir);
-    assert_eq!(stats.added, 1);
-    assert_eq!(loaded.sessions()[0].meta.messages, read(BASIC).messages);
-    assert!(read(BASIC).messages > 0);
+        let mut loaded = Index::load(&dir.cache());
+        assert_eq!(loaded, Index::default(), "version {version}");
+        let stats = refresh(&mut loaded, &dir);
+        assert_eq!(stats.added, 1);
+        assert_eq!(loaded.sessions()[0].meta, read(CONTINUED));
+    }
+    assert!(read(CONTINUED).messages > 0);
+    assert!(read(CONTINUED).continued_in.is_some());
+    assert!(read(CONTINUED).continued_at.is_some());
 }

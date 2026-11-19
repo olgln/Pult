@@ -24,6 +24,8 @@ pub(super) struct Head {
     pub(super) ai_title: Option<String>,
     #[serde(deserialize_with = "text")]
     pub(super) relocated_cwd: Option<String>,
+    #[serde(deserialize_with = "text")]
+    pub(super) continued_in_session_id: Option<String>,
     #[serde(deserialize_with = "flag")]
     pub(super) is_meta: bool,
     #[serde(deserialize_with = "flag")]

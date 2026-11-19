@@ -5,6 +5,13 @@ const BASIC: &str = include_str!("../../../tests/fixtures/transcripts/basic.json
 const RENAMED: &str = include_str!("../../../tests/fixtures/transcripts/renamed.jsonl");
 const MESSY: &str = include_str!("../../../tests/fixtures/transcripts/messy.jsonl");
 const STUB: &str = include_str!("../../../tests/fixtures/transcripts/stub.jsonl");
+const CONTINUED: &str = include_str!("../../../tests/fixtures/transcripts/continued.jsonl");
+/// A later `continued-in` record whose time is missing: target and time come from it alone.
+const CONTINUED_UNTIMED: &str = "\
+{\"type\":\"continued-in\",\"timestamp\":\"2026-04-10T08:01:00.000Z\",\"continuedInSessionId\":\"9d8e7f60-1111-4a2b-8c3d-4e5f6a7b8c01\"}
+{\"type\":\"user\",\"timestamp\":\"2026-04-10T08:02:00.000Z\",\"message\":{\"role\":\"user\",\"content\":\"go on\"}}
+{\"type\":\"continued-in\",\"timestamp\":\"soon\",\"continuedInSessionId\":\"9d8e7f60-2222-4a2b-8c3d-4e5f6a7b8c02\"}
+";
 
 fn read(text: &str) -> TranscriptMeta {
     read_meta(text.as_bytes()).unwrap()
@@ -78,6 +85,7 @@ fn a_stub_with_only_titles_has_no_messages() {
     assert_eq!(meta.custom_title.as_deref(), Some("acme nightly"));
     assert_eq!((meta.records, meta.messages), (2, 0));
     assert_eq!((meta.cwd, meta.first_prompt), (None, None));
+    assert_eq!(meta.continued_in, None);
 }
 
 #[test]
@@ -270,8 +278,39 @@ fn passes_on_read_errors() {
 }
 
 #[test]
+fn last_continued_in_record_wins() {
+    let meta = read(CONTINUED);
+    // A number, a missing or an empty id is skipped; the field on another record type too.
+    assert_eq!(
+        meta.continued_in.as_deref(),
+        Some("9d8e7f60-2222-4a2b-8c3d-4e5f6a7b8c02")
+    );
+    // `2026-04-10T08:04:00.000Z`, the time of that record, not of a later skipped one.
+    assert_eq!(meta.continued_at, Some(1_775_808_240_000));
+    assert_eq!(meta.ai_title.as_deref(), Some("Fix failing tests"));
+    assert_eq!((meta.records, meta.messages), (9, 3));
+    assert_eq!(
+        meta.last_timestamp.as_deref(),
+        Some("2026-04-10T08:05:00.000Z")
+    );
+    assert_eq!(read(BASIC).continued_in, None);
+    assert_eq!(read(BASIC).continued_at, None);
+}
+
+#[test]
+fn the_continuation_time_comes_from_the_same_record() {
+    let meta = read(CONTINUED_UNTIMED);
+    assert_eq!(
+        meta.continued_in.as_deref(),
+        Some("9d8e7f60-2222-4a2b-8c3d-4e5f6a7b8c02")
+    );
+    assert_eq!(meta.continued_at, None);
+    assert_eq!(meta.messages, 1);
+}
+
+#[test]
 fn merge_equals_reading_the_whole_file() {
-    for text in [BASIC, RENAMED, MESSY] {
+    for text in [BASIC, RENAMED, MESSY, CONTINUED, CONTINUED_UNTIMED] {
         let lines: Vec<&str> = text.lines().collect();
         for cut in 0..=lines.len() {
             let older = read(&lines[..cut].join("\n"));
@@ -292,6 +331,8 @@ fn merge_keeps_older_values_the_newer_part_lacks() {
         last_timestamp: Some("2026-01-01T00:00:00Z".into()),
         records: u64::MAX,
         messages: u64::MAX,
+        continued_in: Some("9d8e7f60-1111-4a2b-8c3d-4e5f6a7b8c01".into()),
+        continued_at: Some(1_775_808_240_000),
     };
     let newer = TranscriptMeta {
         first_prompt: Some("later".into()),

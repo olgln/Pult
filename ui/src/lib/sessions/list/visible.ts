@@ -1,4 +1,4 @@
-// The list as the sidebar shows it: the archive (a running archived session stays listed), each project's current sessions or its history too, search and grouping applied; the one order ⌘1 … ⌘9 follow.
+// The list as the sidebar shows it: the archive (a running archived session stays listed), each project's folder (folded or open) with its current sessions or its history too, projects with nothing current left out, search and grouping applied; the one order ⌘1 … ⌘9 follow.
 import { historyCount, isCurrent } from "./current";
 import { sidebarSections } from "./grouping";
 import { filterSessions } from "./search";
@@ -15,11 +15,16 @@ export interface VisibleGroup {
   rows: Session[];
   /**
    * How many history sessions (not archived) the group's "History" button reveals; 0 when
-   * it has none or while searching (then the group has no such button).
+   * it has none, while searching or while the folder is folded (then it has no such button).
    */
   history: number;
   /** The group's "History" button is pressed. */
   expanded: boolean;
+  /**
+   * The project's folder is shown folded: only its heading, plus the selected session if it
+   * is one of its own. Never while searching, whatever `ViewOptions.collapsed` says.
+   */
+  collapsed: boolean;
   /** The position of the group's first row in `visibleOrder`. */
   start: number;
 }
@@ -37,6 +42,8 @@ export interface ViewOptions {
   selectedId: string | null;
   /** The projects whose "History" button is pressed. */
   expanded: ReadonlySet<string>;
+  /** The projects whose folder is folded; shown open while searching. */
+  collapsed: ReadonlySet<string>;
   /** Archived sessions are listed (and searched) too; otherwise stopped archived ones are left out entirely. */
   showArchived: boolean;
 }
@@ -55,10 +62,19 @@ export function listedSessions(sessions: readonly Session[], showArchived: boole
 }
 
 /**
- * The rows of a collapsed group: its current sessions, the archived ones (listed only while
- * "Archived" is on, which shows them) and the selected one, so it never vanishes.
+ * A project with no current session and no archived row on screen: left out of the list
+ * except while searching, or for its selected session.
  */
-function collapsedRows(sessions: readonly Session[], selectedId: string | null): Session[] {
+function isInactive(sessions: readonly Session[]): boolean {
+  return !sessions.some((s) => isCurrent(s) || s.archived);
+}
+
+/**
+ * The rows of a group whose history is hidden: its current sessions, the archived ones
+ * (listed only while "Archived" is on, which shows them) and the selected one, so it never
+ * vanishes.
+ */
+function withoutHistory(sessions: readonly Session[], selectedId: string | null): Session[] {
   return sessions.filter((s) => isCurrent(s) || s.archived || s.id === selectedId);
 }
 
@@ -67,15 +83,22 @@ export function visibleList(sessions: readonly Session[], options: ViewOptions):
   const listed = listedSessions(sessions, options.showArchived);
   const sections = sidebarSections(filterSessions(listed, options.query));
   let start = sections.needsYou.length;
-  const projects = sections.projects.map(({ project, sessions: all }) => {
-    const history = searching ? 0 : historyCount(all);
+  const projects: VisibleGroup[] = [];
+  for (const { project, sessions: all } of sections.projects) {
+    // An inactive project shows up only for its selected session, like a folded one.
+    const hidden = !searching && isInactive(all);
+    const selected = all.filter((s) => s.id === options.selectedId);
+    if (hidden && selected.length === 0) continue;
+    const collapsed = !searching && options.collapsed.has(project);
+    const history = searching || collapsed || hidden ? 0 : historyCount(all);
     const expanded = options.expanded.has(project);
-    const rows = history > 0 && !expanded ? collapsedRows(all, options.selectedId) : all;
+    let rows = all;
+    if (collapsed || hidden) rows = selected;
+    else if (history > 0 && !expanded) rows = withoutHistory(all, options.selectedId);
     const count = all.filter(isCurrent).length;
-    const group = { project, count, rows, history, expanded, start };
+    projects.push({ project, count, rows, history, expanded, collapsed, start });
     start += rows.length;
-    return group;
-  });
+  }
   return { needsYou: sections.needsYou, projects };
 }
 

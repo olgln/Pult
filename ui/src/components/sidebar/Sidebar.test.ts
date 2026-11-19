@@ -1,6 +1,6 @@
-// Tests for the sidebar: drag strip, version, "Needs you" on top, project groups with their History buttons, search, the archive toggle and the empty note, the rows' archive buttons, the detail lines of same-titled sessions, ⌘-digits and hints, ⌘K focus, list states, the Settings button.
+// Tests for the sidebar: drag strip, version, "Needs you" on top, project folders that fold (and projects with nothing current left out), their History buttons, search, the archive toggle and the empty note, the rows' archive buttons, the detail lines of same-titled sessions, ⌘-digits and hints, ⌘K focus, list states, the Settings button.
 import { fireEvent, render, screen, within } from "@testing-library/svelte";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import Sidebar from "./Sidebar.svelte";
 import { ListView } from "../../lib/sessions/list/view.svelte";
 import type { Session } from "../../lib/sessions/model/session";
@@ -26,10 +26,18 @@ function renderSidebar(list: Session[] = sessions, extra = {}) {
   return { ...result, onselect, view };
 }
 
+/** The regions' names, top to bottom (the title each one is labelled by). */
 const groupNames = () =>
-  screen.getAllByRole("region").map((r) => within(r).getByRole("heading").firstChild?.textContent);
+  screen
+    .getAllByRole("region")
+    .map((r) => document.getElementById(r.getAttribute("aria-labelledby")!)!.textContent);
+
+const digits = () =>
+  screen.getAllByRole("listitem").map((li) => within(li).getAllByRole("button")[0]!.getAttribute("aria-keyshortcuts"));
 
 describe("Sidebar", () => {
+  beforeEach(() => localStorage.clear());
+
   it("is a labelled region with a drag strip and the version", () => {
     const { container } = renderSidebar();
     expect(screen.getByRole("complementary", { name: "Sessions" })).toBeTruthy();
@@ -75,22 +83,22 @@ describe("Sidebar", () => {
       Array.from({ length: n }, (_, i) =>
         stoppedSession({ id: `${project}${i}`, title: `Old ${i}`, project, since: NOW - i * 60_000 }),
       );
-    const { view } = renderSidebar([...sessions, ...old("acme-api", 2), ...old("zeta", 3)]);
+    const zetaOne = makeSession({ id: "z", title: "Zeta one", project: "zeta" });
+    const { view } = renderSidebar([...sessions, zetaOne, ...old("acme-api", 2), ...old("zeta", 3)]);
     expect(groupNames()).toEqual(["Needs you", "acme-api", "docs-site", "zeta"]);
     const acme = screen.getByRole("region", { name: "acme-api" });
     const zeta = screen.getByRole("region", { name: "zeta" });
     expect(within(acme).getByRole("heading").textContent).toContain("(1)");
-    expect(within(zeta).getByRole("heading").textContent?.trim()).toBe("zeta");
-    expect(within(zeta).queryAllByRole("listitem")).toHaveLength(0);
+    expect(within(zeta).getAllByRole("listitem")).toHaveLength(1);
     const more = within(zeta).getByRole("button", { name: "History (3)" });
     expect(within(acme).getByRole("button", { name: "History (2)" })).toBeTruthy();
     expect(screen.queryByRole("region", { name: "docs-site" })!.textContent).not.toContain("History");
     await fireEvent.click(more);
-    expect(within(zeta).getAllByRole("listitem")).toHaveLength(3);
+    expect(within(zeta).getAllByRole("listitem")).toHaveLength(4);
     expect(within(acme).getAllByRole("listitem")).toHaveLength(1);
     expect(more.textContent).toBe("Hide history");
     await fireEvent.click(more);
-    expect(within(zeta).queryAllByRole("listitem")).toHaveLength(0);
+    expect(within(zeta).getAllByRole("listitem")).toHaveLength(1);
     await fireEvent.input(screen.getByRole("searchbox"), { target: { value: "old" } });
     expect(view.query).toBe("old");
     expect(screen.getAllByRole("listitem")).toHaveLength(5);
@@ -151,12 +159,48 @@ describe("Sidebar", () => {
     expect(screen.queryByRole("button", { name: /Shelved one/ })).toBeNull();
   });
 
-  it("shows a project with only history as its heading and button, with no empty note", () => {
+  it("leaves out a project with nothing current, saying so, until a search finds it", async () => {
     renderSidebar([stoppedSession({ id: "p", title: "Past one", project: "zeta" })]);
+    expect(screen.queryAllByRole("region")).toHaveLength(0);
+    expect(screen.queryByRole("button", { name: /History/ })).toBeNull();
+    expect(screen.getByText("No current sessions.")).toBeTruthy();
+    await fireEvent.input(screen.getByRole("searchbox"), { target: { value: "past" } });
     expect(groupNames()).toEqual(["zeta"]);
-    expect(screen.getByRole("button", { name: "History (1)" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Past one/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /Past one/ })).toBeTruthy();
     expect(document.querySelector(".empty")).toBeNull();
+  });
+
+  it("shows the selected session of a project with nothing current, alone under its heading", () => {
+    renderSidebar([...sessions, stoppedSession({ id: "a", title: "Past one", project: "zeta" })].slice(2));
+    expect(groupNames()).toEqual(["docs-site", "zeta"]);
+    const zeta = screen.getByRole("region", { name: "zeta" });
+    expect(within(zeta).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(zeta).queryByRole("button", { name: /History/ })).toBeNull();
+  });
+
+  it("folds a project folder by its heading, remembered, keeping the selected row and the ⌘-digits on screen", async () => {
+    const { view, unmount } = renderSidebar([...sessions, makeSession({ id: "z", title: "Zeta one", project: "zeta" })]);
+    const waiting = within(screen.getByRole("region", { name: "Needs you" })).getAllByRole("button");
+    expect(waiting.some((b) => b.hasAttribute("aria-expanded"))).toBe(false);
+    const docs = within(screen.getByRole("region", { name: "docs-site" }));
+    const fold = docs.getByRole("button", { name: "docs-site (1)" });
+    expect(fold.getAttribute("aria-expanded")).toBe("true");
+    await fireEvent.click(fold);
+    expect(fold.getAttribute("aria-expanded")).toBe("false");
+    expect(docs.queryAllByRole("listitem")).toHaveLength(0);
+    expect(digits()).toEqual(["Meta+1", "Meta+2", "Meta+3"]);
+    expect(view.collapsed).toEqual(new Set(["docs-site"]));
+    const acme = within(screen.getByRole("region", { name: "acme-api" }));
+    await fireEvent.click(acme.getByRole("button", { name: "acme-api (1)" }));
+    // "a" is selected: it stays under its folded heading.
+    expect(acme.getAllByRole("listitem")).toHaveLength(1);
+    await fireEvent.input(screen.getByRole("searchbox"), { target: { value: "one" } });
+    expect(docs.getAllByRole("listitem")).toHaveLength(1);
+    expect(fold.getAttribute("aria-expanded")).toBe("true");
+    unmount();
+    renderSidebar();
+    const again = screen.getByRole("region", { name: "docs-site" });
+    expect(within(again).queryAllByRole("listitem")).toHaveLength(0);
   });
 
   it("has no toggles without history or archived sessions, and says when every session is archived", () => {

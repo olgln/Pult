@@ -1,4 +1,4 @@
-// Tests for the list as the sidebar shows it: each project's current sessions and its history behind a button, the archive, order, search, the selected row, ⌘-digits.
+// Tests for the list as the sidebar shows it: each project's current sessions and its history behind a button, folded folders, projects with nothing current, the archive, order, search, the selected row, ⌘-digits.
 import { describe, expect, it } from "vitest";
 import { NOW, makeSession, stoppedSession } from "../../../testing/session";
 import {
@@ -18,13 +18,14 @@ const options = (extra: Partial<ViewOptions> = {}): ViewOptions => ({
   query: "",
   selectedId: null,
   expanded: new Set(),
+  collapsed: new Set(),
   showArchived: false,
   ...extra,
 });
 
 const job = { id: "0c3f563e", state: "working", summary: "Nightly report" } as const;
 
-/** Three projects: "acme-api" with current sessions and history, "docs-site" with only history, "zeta" with only a current one. */
+/** Three projects: "acme-api" with current sessions and history, "docs-site" with only history (its other session waits), "zeta" with only a current one. */
 const sessions = [
   makeSession({ id: "busy", title: "Busy", project: "acme-api", status: "working" }),
   makeSession({ id: "late", title: "Late", project: "docs-site", status: "needs_you", since: NOW }),
@@ -41,25 +42,21 @@ describe("visibleList and visibleOrder", () => {
   it("shows and counts each project's current sessions, its history hidden behind a counted button", () => {
     const list = visibleList(sessions, options());
     expect(ids(list.needsYou)).toEqual(["early", "late"]);
-    expect(list.projects).toHaveLength(3);
-    const [acme, docs, zeta] = list.projects;
-    expect(acme).toMatchObject({ project: "acme-api", count: 2, history: 3, expanded: false, start: 2 });
+    expect(list.projects).toHaveLength(2);
+    const [acme, zeta] = list.projects;
+    expect(acme).toMatchObject({ project: "acme-api", count: 2, history: 3, expanded: false, collapsed: false, start: 2 });
     expect(ids(acme!.rows)).toEqual(["busy", "bg"]);
-    expect(docs).toMatchObject({ project: "docs-site", count: 0, history: 1, rows: [], start: 4 });
     expect(zeta).toMatchObject({ project: "zeta", count: 1, history: 0, start: 4 });
     expect(ids(visibleOrder(list))).toEqual(["early", "late", "busy", "bg", "maybe"]);
   });
 
   it("shows the history of an expanded project only, under its current sessions, in the order", () => {
     const list = visibleList(sessions, options({ expanded: new Set(["acme-api"]) }));
-    const [acme, docs, zeta] = list.projects;
+    const [acme, zeta] = list.projects;
     expect(acme).toMatchObject({ count: 2, history: 3, expanded: true });
     expect(ids(acme!.rows)).toEqual(["busy", "old0", "old1", "old2", "bg"]);
-    expect(docs).toMatchObject({ rows: [], start: 7 });
     expect(zeta!.start).toBe(7);
     expect(ids(visibleOrder(list))).toEqual(["early", "late", "busy", "old0", "old1", "old2", "bg", "maybe"]);
-    const docsOpen = visibleList(sessions, options({ expanded: new Set(["docs-site"]) }));
-    expect(ids(visibleOrder(docsOpen))).toEqual(["early", "late", "busy", "bg", "docs", "maybe"]);
   });
 
   it("keeps the selected history session on screen while its project is collapsed", () => {
@@ -91,6 +88,61 @@ describe("visibleList and visibleOrder", () => {
   });
 });
 
+describe("projects with nothing current", () => {
+  it("leaves them out, even with their History button pressed", () => {
+    const list = visibleList(sessions, options({ expanded: new Set(["docs-site"]) }));
+    expect(list.projects.map((g) => g.project)).toEqual(["acme-api", "zeta"]);
+    expect(ids(visibleOrder(list))).toEqual(["early", "late", "busy", "bg", "maybe"]);
+  });
+
+  it("shows one for its selected session alone, without a History button", () => {
+    const list = visibleList(sessions, options({ selectedId: "docs", expanded: new Set(["docs-site"]) }));
+    expect(list.projects.map((g) => g.project)).toEqual(["acme-api", "docs-site", "zeta"]);
+    expect(list.projects[1]).toMatchObject({ count: 0, history: 0, collapsed: false, start: 4 });
+    expect(ids(list.projects[1]!.rows)).toEqual(["docs"]);
+    expect(list.projects[2]!.start).toBe(5);
+  });
+
+  it("shows them while searching, with every match", () => {
+    const list = visibleList(sessions, options({ query: "docs" }));
+    expect(list.projects).toMatchObject([{ project: "docs-site", count: 0, history: 0 }]);
+    expect(ids(list.projects[0]!.rows)).toEqual(["docs"]);
+  });
+});
+
+describe("folded project folders", () => {
+  const folded = (extra: Partial<ViewOptions> = {}) =>
+    options({ collapsed: new Set(["acme-api", "docs-site"]), ...extra });
+
+  it("show only their heading: no rows, no History button, no ⌘-digits", () => {
+    const list = visibleList(sessions, folded({ expanded: new Set(["acme-api"]) }));
+    const [acme, zeta] = list.projects;
+    expect(acme).toMatchObject({ project: "acme-api", count: 2, history: 0, collapsed: true, rows: [], start: 2 });
+    expect(zeta).toMatchObject({ project: "zeta", collapsed: false, start: 2 });
+    expect(ids(visibleOrder(list))).toEqual(["early", "late", "maybe"]);
+  });
+
+  it("keep their selected session on screen, current or history", () => {
+    for (const selectedId of ["busy", "old2"]) {
+      const list = visibleList(sessions, folded({ selectedId }));
+      expect(ids(list.projects[0]!.rows)).toEqual([selectedId]);
+      expect(list.projects[0]!.collapsed).toBe(true);
+      expect(list.projects[1]!.start).toBe(3);
+    }
+    const docs = visibleList(sessions, folded({ selectedId: "docs" }));
+    expect(docs.projects[1]).toMatchObject({ project: "docs-site", collapsed: true, history: 0 });
+    expect(ids(docs.projects[1]!.rows)).toEqual(["docs"]);
+  });
+
+  it("open while searching, the set left as it is", () => {
+    const collapsed = new Set(["acme-api"]);
+    const list = visibleList(sessions, options({ collapsed, query: "old" }));
+    expect(list.projects[0]).toMatchObject({ project: "acme-api", collapsed: false });
+    expect(ids(list.projects[0]!.rows)).toEqual(["old0", "old1", "old2"]);
+    expect([...collapsed]).toEqual(["acme-api"]);
+  });
+});
+
 describe("the archive", () => {
   const archived = [
     stoppedSession({ id: "gone", title: "Old login", project: "zeta", archived: true }),
@@ -101,8 +153,11 @@ describe("the archive", () => {
 
   it("leaves stopped archived sessions out of the list, the counts and the search", () => {
     expect(ids(listedSessions(archived, false))).toEqual(["kept", "back"]);
-    const list = visibleList(archived, options());
-    expect(list.projects).toMatchObject([{ project: "zeta", count: 0, history: 1, rows: [] }]);
+    // Its only current session waits, so the project has nothing current of its own.
+    expect(visibleList(archived, options()).projects).toEqual([]);
+    const list = visibleList(archived, options({ selectedId: "kept" }));
+    expect(list.projects).toMatchObject([{ project: "zeta", count: 0, history: 0 }]);
+    expect(ids(list.projects[0]!.rows)).toEqual(["kept"]);
     expect(ids(visibleOrder(visibleList(archived, options({ query: "login" }))))).toEqual([
       "back",
       "kept",

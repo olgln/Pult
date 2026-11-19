@@ -65,6 +65,7 @@
   --traffic-lights-width: 80px; /* room left for the macOS window buttons */
   --lamp-size: 12px;
   --lamp-column: 18px;
+  --icon-size: 14px; /* the sidebar's chevrons and folder icons */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -80,4 +81,5 @@
   /* Motion */
   --spin-period: 2.4s; /* one turn of the working arc */
   --breath-period: 3s; /* one breath of the waiting glow */
+  --fold-duration: 120ms; /* a folder's chevron turning */
 }

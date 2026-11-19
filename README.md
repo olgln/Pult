@@ -127,9 +127,10 @@ ui/src/lib/         UI logic and types, unit-tested; dependencies point one way:
                     the subagent counter text
     list/           the live list state, selection, grouping, search, current vs history,
                     which titles need a second line, which finished turn to mark as seen,
-                    who newly waits for the user; visible.ts (archive, search, grouping
-                    and each project's history applied: the order ⌘1 … ⌘9 follow) and
-                    view.svelte.ts (the sidebar's reactive view)
+                    who newly waits for the user, the folded project folders kept across
+                    restarts (collapsed.ts); visible.ts (archive, search, grouping, folded
+                    folders and each project's history applied: the order ⌘1 … ⌘9 follow)
+                    and view.svelte.ts (the sidebar's reactive view)
     labels/         the header's Rename (what is edited and saved), Archive / Unarchive
                     (its label and why it is disabled) and Remove (the same, plus the
                     two-step confirm in remover.svelte.ts)
@@ -175,6 +176,8 @@ one short record per conversation in `~/.pult/state/`. It stores the event, the 
 tool name and a short detail (the start of a command, a file path) — never prompts,
 messages, file contents or tool results. It uses no network and always exits 0; every
 entry except `SessionStart` runs asynchronously, so it cannot slow a session down.
+A session whose turn has ended stays "working" while a subagent it started still runs;
+it shows "done" once the last one stops.
 
 On `SessionStart` the handler also checks Claude Code's registry for another live `claude`
 process (pid and start time must match) that already runs the same conversation, leaving
@@ -245,11 +248,15 @@ Pult never edits the tmux configuration and never binds keys by itself.
   inside Claude Code still shows Claude Code's title. An empty name brings that title back.
 - Current sessions and history: the list shows what is current — every running session and
   every conversation that has a Claude Code background job, with the job's one-line result
-  ("Done · …", "Needs input · …") under the title. Every project with a session gets its
-  heading, counting its current sessions; below them a "History (N)" button shows that
-  project's older conversations (not archived) under its current ones, and "Hide history"
-  folds them again, each project on its own. The selected session stays shown either way;
-  the search finds every match, history included. Claude Code's spare background workers
+  ("Done · …", "Needs input · …") under the title. Every project with a current session
+  gets its heading, counting its current sessions; below them a "History (N)" button shows
+  that project's older conversations (not archived) under its current ones, and "Hide
+  history" folds them again, each project on its own. A project with nothing current of
+  its own is left out (its waiting session still shows under "Needs you"); the search, the
+  selected session or "Archived" brings it back. Each project is a folder: a click on its
+  heading folds it to just the heading and opens it again, and the folded ones are
+  remembered across restarts; while searching every folder is open. The selected session
+  stays shown either way; the search finds every match, history included. Claude Code's spare background workers
   (kept warm for the next background job, with no job state and no history yet) are not
   listed; one shows up once a background job takes it.
 - Sessions with the same title in one project get a second line (the generated title or the

@@ -8,6 +8,8 @@
 //! - [`hooks`]: what Claude Code's hooks report (status files) and their registration.
 //! - [`history`]: what Claude Code's transcript files say, indexed and cached.
 //! - [`processes`]: Claude Code's registry of running processes and whether each is alive.
+//! - [`jobs`]: Claude Code's registry of background jobs: what each is doing and which
+//!   conversation it is on.
 //! - [`prefs`]: Pult's own preferences (`~/.pult/prefs.json`), not Claude Code's settings.
 //! - [`tmux`]: tmux through argument vectors; owned sessions, listing, attaching.
 //! - `atomic`: replacing a file so readers never see a part of it, and Pult's own small
@@ -19,13 +21,14 @@
 //! - [`log`]: log lines that start with a local timestamp.
 //! - [`testing`]: helpers for tests only (the `testing` feature), never in a build.
 //!
-//! Dependencies point one way: `launch` → `sessions` → `hooks` / `history` / `processes` / `tmux` →
+//! Dependencies point one way: `launch` → `sessions` → `hooks` / `history` / `processes` / `jobs` / `tmux` →
 //! `atomic` / `safe_id` / `text` / `time` / `log`. An area may use any area below it, never one above; `testing`
 //! may use all.
 
 mod atomic;
 pub mod history;
 pub mod hooks;
+pub mod jobs;
 pub mod launch;
 pub mod log;
 pub mod prefs;

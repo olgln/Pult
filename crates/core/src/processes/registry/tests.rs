@@ -113,7 +113,7 @@ fn opens_nothing_but_pid_json_files() {
         let name = path.file_name().unwrap().to_string_lossy().into_owned();
         assert!(!name.ends_with(".key"), "tried to open a key file: {name}");
         opened.borrow_mut().push(name);
-        read_small_file(path)
+        read_entry_file(path)
     });
     let mut opened = opened.into_inner();
     opened.sort();

@@ -1,5 +1,5 @@
-//! A temporary home folder with Claude Code's files (and Pult's hook files) in it, built
-//! file by file. Never the real home.
+//! A temporary home folder with Claude Code's files (history, registry, background jobs)
+//! and Pult's hook files in it, built file by file. Never the real home.
 
 use std::fs;
 use std::path::Path;
@@ -8,6 +8,7 @@ use serde_json::Value;
 
 use super::{TempDir, fixture};
 use crate::hooks::state::{HookState, Seen, store};
+use crate::jobs;
 use crate::sessions::Paths;
 
 /// The project folder (under `projects/`) that [`FakeHome::add_history`] writes into.
@@ -56,6 +57,14 @@ impl FakeHome {
         let dir = self.paths().registry_dir;
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join(format!("{pid}.json")), entry.to_string()).unwrap();
+    }
+
+    /// Writes `state` as the `state.json` of the background job `job_id`,
+    /// `jobs/<job_id>/state.json`; a later state for the same job replaces it.
+    pub fn add_job(&self, job_id: &str, state: &Value) {
+        let dir = self.paths().jobs_dir.join(job_id);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join(jobs::STATE_FILE), state.to_string()).unwrap();
     }
 
     /// Writes `state` (see [`super::hook_record`]) as Pult's hook record of its

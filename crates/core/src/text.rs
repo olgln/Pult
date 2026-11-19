@@ -6,6 +6,13 @@ pub(crate) fn collapse(text: &str) -> String {
     collapse_by(text, char::is_whitespace)
 }
 
+/// `text` on one line with runs of whitespace collapsed ([`collapse`]); `None` when nothing
+/// is left.
+pub(crate) fn one_line(text: &str) -> Option<String> {
+    let line = collapse(text);
+    (!line.is_empty()).then_some(line)
+}
+
 /// The pieces of `text` between characters for which `is_gap` says yes, empty ones
 /// dropped, joined by single spaces.
 pub(crate) fn collapse_by(text: &str, is_gap: impl Fn(char) -> bool) -> String {

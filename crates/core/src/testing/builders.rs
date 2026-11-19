@@ -44,11 +44,12 @@ pub fn hook_record(id: &str, status: HookStatus, at_ms: u64) -> HookState {
 }
 
 /// A row of the session list for conversation `id`, titled `id`, in no known folder, not
-/// running, last active at 0, not archived. Tests set the fields they need with `..session_row(id)`.
+/// running, last active at 0, not archived, no job. Tests set the fields they need with `..session_row(id)`.
 pub fn session_row(id: &str) -> Session {
     Session {
         id: id.to_string(),
         title: id.to_string(),
+        detail: None,
         project: "project".to_string(),
         cwd: None,
         branch: None,
@@ -64,5 +65,6 @@ pub fn session_row(id: &str) -> Session {
         tmux_session: None,
         kind: None,
         archived: false,
+        job: None,
     }
 }

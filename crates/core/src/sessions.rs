@@ -11,7 +11,9 @@ mod resolve;
 mod snapshot;
 
 pub use labels::{Labels, MAX_TITLE_CHARS};
-pub use model::{Doing, Place, ProcessKind, Session, SessionLiveness, Status};
+pub use model::{
+    Doing, JobState, Place, ProcessKind, Session, SessionJob, SessionLiveness, Status,
+};
 pub use pick::{PickOrder, pick_order};
 pub use resolve::{RECENT_HOOK_MS, Sources, UNKNOWN_PROJECT, UNTITLED, resolve};
 pub use snapshot::{Paths, Snapshotter};

@@ -44,6 +44,7 @@ fn rows(
         registry,
         tmux: &[],
         hooks,
+        jobs: &[],
         seen,
         labels: &Labels::default(),
         now_ms,
@@ -295,6 +296,7 @@ fn a_record_alone_never_makes_a_row() {
         registry: &[],
         tmux: &[],
         hooks: &[recent],
+        jobs: &[],
         seen: &Seen::default(),
         labels: &Labels::default(),
         now_ms: TS,
@@ -313,6 +315,7 @@ fn hooks_never_change_where_a_claimed_row_runs() {
             registry: &registry,
             tmux: &sessions,
             hooks: &[hook(HookStatus::NeedsYou)],
+            jobs: &[],
             seen: &Seen::default(),
             labels: &Labels::default(),
             now_ms: TS,
@@ -320,6 +323,7 @@ fn hooks_never_change_where_a_claimed_row_runs() {
         .remove(0);
         let without = resolve(&Sources {
             hooks: &[],
+            jobs: &[],
             history: &[history(ID_A)],
             registry: &registry,
             tmux: &sessions,

@@ -2,7 +2,7 @@
 
 use std::process::ExitCode;
 
-use pult_core::sessions::{Place, Session, Status};
+use pult_core::sessions::{JobState, Paths, Place, Session, SessionJob, Status};
 
 use crate::run::run;
 use crate::test_support::{BASIC_ID, Broken, Home, JOB_ID, args, ctx, run_in};
@@ -42,6 +42,35 @@ fn list_json_prints_the_sessions() {
     assert_eq!(job.status, Status::Working);
     assert_eq!(job.place, Some(Place::Background));
     assert!(sessions.iter().any(|s| s.id == BASIC_ID));
+}
+
+#[test]
+fn a_background_job_shows_in_json_only() {
+    let home = Home::with_sessions();
+    let (_, text_before, _) = run_in(Some(home.path()), &["list"]);
+    let job_dir = Paths::from_home(home.path()).jobs_dir.join("a1b2c3d4");
+    std::fs::create_dir_all(&job_dir).unwrap();
+    let state = format!(r#"{{"state":"blocked","needs":"Approve it","sessionId":"{JOB_ID}"}}"#);
+    std::fs::write(job_dir.join("state.json"), state).unwrap();
+
+    let (code, text, err) = run_in(Some(home.path()), &["list"]);
+    assert_eq!(code, ExitCode::SUCCESS, "{err}");
+    assert_eq!(text, text_before, "the text rows do not change");
+    let (_, out, _) = run_in(Some(home.path()), &["list", "--json"]);
+    let sessions: Vec<Session> = serde_json::from_str(&out).unwrap();
+    let job = sessions.iter().find(|s| s.id == JOB_ID).unwrap();
+    assert_eq!(
+        job.job,
+        Some(SessionJob {
+            state: JobState::Blocked,
+            summary: Some("Approve it".to_string()),
+        })
+    );
+    assert_eq!(job.status, Status::Working);
+    let other = sessions.iter().find(|s| s.id == BASIC_ID).unwrap();
+    assert_eq!(other.job, None);
+    let raw: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert!(raw.as_array().unwrap().iter().any(|s| s["job"].is_null()));
 }
 
 #[test]

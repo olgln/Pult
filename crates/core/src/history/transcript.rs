@@ -1,6 +1,6 @@
 //! Reads one Claude Code session history file (`<session-id>.jsonl`) into the few facts the
-//! session list shows: the titles, the first prompt, the folder, the git branch and the time
-//! of the last record.
+//! session list shows: the titles, the first prompt, the folder, the git branch, the time
+//! of the last record and whether it holds any conversation.
 //!
 //! The file is Claude Code's internal format and changes between versions, so the parser is
 //! lenient: it streams the file line by line, silently skips lines that are not JSON objects,
@@ -42,6 +42,9 @@ pub struct TranscriptMeta {
     pub last_timestamp: Option<String>,
     /// Number of lines that were JSON objects, known type or not.
     pub records: u64,
+    /// Number of `user` and `assistant` records; 0 for a file with no conversation (only
+    /// titles, say).
+    pub messages: u64,
 }
 
 /// Reads a whole history file from `reader`. Only I/O errors fail; bad lines are skipped.
@@ -69,6 +72,7 @@ pub(crate) fn merge(older: TranscriptMeta, newer: TranscriptMeta) -> TranscriptM
         git_branch: newer.git_branch.or(older.git_branch),
         last_timestamp: newest(older.last_timestamp, newer.last_timestamp),
         records: older.records.saturating_add(newer.records),
+        messages: older.messages.saturating_add(newer.messages),
     }
 }
 
@@ -78,6 +82,9 @@ impl TranscriptMeta {
             return;
         };
         self.records += 1;
+        if matches!(head.kind.as_deref(), Some("user" | "assistant")) {
+            self.messages += 1;
+        }
         if head.timestamp.is_some() {
             self.last_timestamp = newest(self.last_timestamp.take(), head.timestamp.take());
         }

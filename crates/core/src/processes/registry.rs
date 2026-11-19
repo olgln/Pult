@@ -17,6 +17,8 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use crate::atomic::read_small_file;
+
 /// Files larger than this are not registry entries (real ones are about 1 KiB).
 const MAX_FILE_BYTES: u64 = 64 * 1024;
 
@@ -149,20 +151,15 @@ fn pid_from_name(name: &OsStr) -> Option<u32> {
     digits.parse().ok().filter(|&pid| pid != 0)
 }
 
-/// Reads a registry file, refusing anything that is not a small regular file (a folder,
-/// a FIFO that would block, something huge).
-fn read_small_file(path: &Path) -> io::Result<Vec<u8>> {
-    let meta = fs::metadata(path)?;
-    if !meta.is_file() || meta.len() > MAX_FILE_BYTES {
-        return Err(io::Error::other("not a registry file"));
-    }
-    fs::read(path)
+/// Reads a registry file (see [`read_small_file`]).
+fn read_entry_file(path: &Path) -> io::Result<Vec<u8>> {
+    read_small_file(path, MAX_FILE_BYTES)
 }
 
 /// Reads every `<pid>.json` in `dir`, sorted by pid. A missing or unreadable folder gives
 /// an empty list; files that cannot be read or parsed are skipped.
 pub fn read_dir(dir: &Path) -> Vec<RegistryEntry> {
-    read_dir_with(dir, read_small_file)
+    read_dir_with(dir, read_entry_file)
 }
 
 /// [`read_dir`] with the file opener passed in, so tests can see which files were opened.

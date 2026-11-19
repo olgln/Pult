@@ -1,11 +1,14 @@
-// Tests for the session header: title and its field, state line, subagents, project and branch, tag, actions (rename, archive) and their notice, drag region.
+// Tests for the session header: title and its field, state line, subagents, project and branch, tag, actions (rename, archive, remove) and their notice, drag region.
 import { fireEvent, render, screen } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
 import Header from "./Header.svelte";
 import { TitleRenamer, type Rename } from "../../lib/sessions/labels/rename.svelte";
 import type { Session } from "../../lib/sessions/model/session";
 import { HeaderNotice } from "../../lib/ui/notice.svelte";
+import { REMOVE_HINT } from "../../lib/sessions/labels/remove";
 import { NOW, makeSession, stoppedSession } from "../../testing/session";
+
+const job = { id: "0c3f563e", state: "done", summary: null } as const;
 
 /** Renders the header with a renamer whose backend call is `rename`. */
 function renderHeader(props: { session: Session } & Record<string, unknown>) {
@@ -106,6 +109,38 @@ describe("Header", () => {
     const unarchive = screen.getByRole<HTMLButtonElement>("button", { name: "Unarchive" });
     expect(unarchive.disabled).toBe(false);
     expect(screen.getByText("Archived").classList.contains("tag")).toBe(true);
+  });
+
+  it("offers Remove only for a background job, and only while it is not running", async () => {
+    const onremove = vi.fn();
+    const { rerender } = renderHeader({ session: stoppedSession(), onremove });
+    expect(screen.queryByRole("button", { name: "Remove" })).toBeNull();
+    await rerender({ session: makeSession({ status: "working", job }) });
+    const blocked = screen.getByRole<HTMLButtonElement>("button", { name: "Remove" });
+    expect(blocked.disabled).toBe(true);
+    expect(blocked.title).toBe("Stop the session to remove it");
+    await rerender({ session: stoppedSession({ job }) });
+    const remove = screen.getByRole<HTMLButtonElement>("button", { name: "Remove" });
+    expect(remove.disabled).toBe(false);
+    expect(remove.title).toBe(REMOVE_HINT);
+    expect(remove.classList.contains("confirm")).toBe(false);
+    await fireEvent.click(remove);
+    expect(onremove).toHaveBeenCalledOnce();
+  });
+
+  it("turns Remove into Confirm remove after the first click", async () => {
+    renderHeader({ session: stoppedSession({ job }), onremove: vi.fn(), removing: true });
+    const confirm = screen.getByRole<HTMLButtonElement>("button", { name: "Confirm remove" });
+    expect(confirm.classList.contains("confirm")).toBe(true);
+    expect(confirm.title).toBe(REMOVE_HINT);
+  });
+
+  it("disables Remove without a handler", async () => {
+    renderHeader({ session: stoppedSession({ job }) });
+    const remove = screen.getByRole<HTMLButtonElement>("button", { name: "Remove" });
+    expect(remove.disabled).toBe(true);
+    expect(remove.title).toBe("Not available yet");
+    await fireEvent.click(remove);
   });
 
   it("turns the title into a field on Rename or a double click, and saves through the renamer", async () => {

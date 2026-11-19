@@ -53,7 +53,7 @@ describe("ListView", () => {
 
   it("shows a stopped session with a job record without history", () => {
     const source = new Source();
-    source.sessions = [...history, stoppedSession({ id: "bg", job: { state: "done", summary: null } })];
+    source.sessions = [...history, stoppedSession({ id: "bg", job: { id: "0c3f563e", state: "done", summary: null } })];
     const view = new ListView(source);
     expect(ids(view.order)).toEqual(["bg"]);
     expect(view.history).toBe(6);

@@ -62,6 +62,7 @@ fn a_background_job_shows_in_json_only() {
     assert_eq!(
         job.job,
         Some(SessionJob {
+            id: "a1b2c3d4".to_string(),
             state: JobState::Blocked,
             summary: Some("Approve it".to_string()),
         })

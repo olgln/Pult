@@ -10,6 +10,8 @@
 //! lock, so there is one index, and two open requests never run their checks at once.
 //!
 //! [`SessionFeed::session`] finds one row in a fresh list (for "Open in VS Code").
+//! [`SessionFeed::remove_job`] runs "Remove" on a row of a fresh list under the same lock and
+//! sends the changed list at once.
 //!
 //! [`SessionFeed::mark_seen`] notes that the user looked at a finished turn and, as the seen
 //! file is not watched, sends the changed list itself; [`SessionFeed::rename`] and
@@ -20,7 +22,7 @@
 use std::io;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use pult_core::launch::{Launcher, Opened};
+use pult_core::launch::{Launcher, NOT_LISTED, Opened};
 use pult_core::processes::SystemProcesses;
 use pult_core::sessions::{Paths, Session, Snapshotter};
 use pult_core::time::now_ms;
@@ -174,6 +176,18 @@ impl SessionFeed {
     pub fn open(&self, launcher: &Launcher, id: &str) -> Opened {
         let mut inner = self.lock();
         launcher.open(id, inner.snapshotter(&self.paths), &SystemProcesses)
+    }
+
+    /// "Remove" on conversation `id` (see `Launcher::remove`): checked against a fresh list
+    /// under the lock; afterwards the list is sent at once if it changed. `Err` with a
+    /// message for the user when the row is gone, may not be removed or `claude rm` failed.
+    pub fn remove_job(&self, launcher: &Launcher, id: &str) -> Result<String, String> {
+        let mut inner = self.lock();
+        let list = inner.snapshot(&self.paths);
+        let row = list.iter().find(|session| session.id == id);
+        let result = row.map_or(Err(NOT_LISTED.to_string()), |row| launcher.remove(row));
+        inner.refresh(&self.paths);
+        result
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {

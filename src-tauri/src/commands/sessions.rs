@@ -1,5 +1,6 @@
 //! Commands of the session list: the live list, opening or starting a session, marking a
-//! finished turn as seen, and the user's own title and archive.
+//! finished turn as seen, the user's own title and archive, and removing a stopped
+//! background job.
 
 use std::path::Path;
 
@@ -78,4 +79,17 @@ pub fn session_archive(
         log(format!("sessions: cannot archive {id}: {err}"));
         format!("Cannot archive the session: {err}")
     })
+}
+
+/// "Remove" on conversation `id`: runs Claude Code's own `claude rm <job-id>` on its
+/// background job when nothing runs it; the conversation is kept. The changed list is sent
+/// at once. `Ok` with `claude rm`'s message; `Err` with a message for the user when the row
+/// is gone, runs, has no job, or `claude rm` failed.
+#[tauri::command(async)]
+pub fn session_remove(
+    feed: State<'_, SessionFeed>,
+    launcher: State<'_, Launcher>,
+    id: String,
+) -> Result<String, String> {
+    feed.remove_job(&launcher, &id)
 }

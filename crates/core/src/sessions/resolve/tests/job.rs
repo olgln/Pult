@@ -6,6 +6,7 @@ use crate::sessions::model::SessionJob;
 
 fn job(id: &str, state: JobState, summary: Option<&str>) -> Job {
     Job {
+        job_id: format!("job{}", &id[id.len() - 4..]),
         session_id: id.to_string(),
         state,
         summary: summary.map(str::to_string),
@@ -43,6 +44,7 @@ fn a_job_is_attached_by_conversation_id() {
     assert_eq!(
         a.job,
         Some(SessionJob {
+            id: "job0001".to_string(),
             state: JobState::Blocked,
             summary: Some("Approve the deploy".to_string()),
         })
@@ -82,20 +84,20 @@ fn a_job_never_changes_status_or_liveness() {
 }
 
 #[test]
-fn serializes_the_job_as_state_and_summary() {
+fn serializes_the_job_as_id_state_and_summary() {
     let jobs = [job(ID_A, JobState::Blocked, Some("Approve the deploy"))];
     let row = &with_jobs(&[history(ID_A)], &[], &jobs)[0];
     let json = serde_json::to_value(row).unwrap();
     assert_eq!(
         json["job"],
-        serde_json::json!({"state": "blocked", "summary": "Approve the deploy"})
+        serde_json::json!({"id": "job0001", "state": "blocked", "summary": "Approve the deploy"})
     );
     let jobs = [job(ID_A, JobState::Other, None)];
     let row = &with_jobs(&[history(ID_A)], &[], &jobs)[0];
     let json = serde_json::to_value(row).unwrap();
     assert_eq!(
         json["job"],
-        serde_json::json!({"state": "other", "summary": null})
+        serde_json::json!({"id": "job0001", "state": "other", "summary": null})
     );
     let back: Session = serde_json::from_value(json).unwrap();
     assert_eq!(&back, row);

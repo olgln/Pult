@@ -28,6 +28,8 @@ export type JobState = "working" | "done" | "blocked" | "other";
 
 /** Claude Code's background-job record of a conversation. */
 export interface Job {
+  /** Claude Code's id of the job, e.g. `0c3f563e`. */
+  id: string;
   state: JobState;
   /** What the job is about or has done, in a line; null when the record has none. */
   summary: string | null;

@@ -65,6 +65,7 @@ fn a_stub_with_a_recent_hook_record_is_listed() {
 #[test]
 fn a_stub_a_job_is_on_is_listed() {
     let jobs = [Job {
+        job_id: "a1b2c3d4".to_string(),
         session_id: ID_A.to_string(),
         state: JobState::Done,
         summary: None,

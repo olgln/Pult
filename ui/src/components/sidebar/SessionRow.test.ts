@@ -189,7 +189,7 @@ describe("SessionRow", () => {
   });
 
   describe("job line", () => {
-    const job = { state: "blocked", summary: "Which database to migrate?" } as const;
+    const job = { id: "0c3f563e", state: "blocked", summary: "Which database to migrate?" } as const;
 
     it("shows the job's state and summary, appended to the row's name", () => {
       const { button } = renderRow({ job });
@@ -200,7 +200,7 @@ describe("SessionRow", () => {
 
     it("leaves it out without a summary, so the detail line shows", () => {
       const { button } = renderRow(
-        { job: { state: "done", summary: null }, detail: "First prompt" },
+        { job: { id: "0c3f563e", state: "done", summary: null }, detail: "First prompt" },
         false,
         { ambiguous: true },
       );

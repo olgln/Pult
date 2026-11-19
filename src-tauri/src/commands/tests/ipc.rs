@@ -56,6 +56,10 @@ fn every_command_answers_over_ipc() {
         invoke(&w, "open_in_editor", json!({ "id": "x" })),
         Err(json!(crate::editor::NOT_LISTED))
     );
+    assert_eq!(
+        invoke(&w, "session_remove", json!({ "id": "x" })),
+        Err(json!(pult_core::launch::NOT_LISTED))
+    );
     let defaults = serde_json::to_value(pult_core::prefs::Prefs::default()).unwrap();
     assert_eq!(invoke(&w, "prefs_get", json!({})), Ok(defaults));
     let refused = invoke(&w, "open_link", json!({ "url": "file:///" })).unwrap_err();
@@ -96,6 +100,8 @@ fn unknown_commands_and_bad_arguments_are_refused() {
         )
         .is_err()
     );
+    assert!(invoke(&w, "session_remove", json!({})).is_err());
+    assert!(invoke(&w, "session_remove", json!({ "id": 7 })).is_err());
     assert!(invoke(&w, "open_link", json!({})).is_err());
     assert!(invoke(&w, "open_in_editor", json!({})).is_err());
     assert!(invoke(&w, "open_in_editor", json!({ "id": 7 })).is_err());

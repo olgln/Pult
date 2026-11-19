@@ -10,7 +10,7 @@ const sessions = [
   makeSession({ id: "w", title: "Waiting one", project: "acme-api", status: "needs_you" }),
   makeSession({ id: "a", title: "Busy one", project: "acme-api", status: "working" }),
   // Stopped, but with a background-job record: current, so listed without the history.
-  stoppedSession({ id: "d", title: "Docs one", project: "docs-site", job: { state: "done", summary: null } }),
+  stoppedSession({ id: "d", title: "Docs one", project: "docs-site", job: { id: "0c3f563e", state: "done", summary: null } }),
 ];
 
 function renderSidebar(list: Session[] = sessions, extra = {}) {

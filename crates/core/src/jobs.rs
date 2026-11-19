@@ -5,18 +5,20 @@
 //! undocumented, so parsing is lenient: every field is optional, unknown fields are ignored,
 //! a field of an unexpected type reads as absent, and a file that is not a JSON object is
 //! skipped. The only file opened in a job folder is its `state.json` (never `timeline.jsonl`
-//! or `tmp/`); plain files beside the folders (`pins.json`) are skipped. Nothing here writes.
+//! or `tmp/`); plain files beside the folders (`pins.json`) and folders whose name is not a
+//! plain job id ([`is_job_id`]) are skipped. Nothing here writes.
 
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 use std::fs;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::atomic::read_small_file;
+use crate::safe_id::is_safe_id;
 use crate::text;
 use crate::time::rfc3339_ms;
 
@@ -52,9 +54,17 @@ impl JobState {
     }
 }
 
+/// Whether `name` may be a job id: a safe id ([`is_safe_id`]) that does not start with `-`,
+/// so it can never be read as an option when passed to `claude rm`.
+pub fn is_job_id(name: &str) -> bool {
+    is_safe_id(name) && !name.starts_with('-')
+}
+
 /// One job's `state.json`, reduced to what the session list shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Job {
+    /// The job's folder name, its short id (e.g. `0c3f563e`): what `claude rm` accepts.
+    pub job_id: String,
     /// The conversation the job is on now: `resumeSessionId`, else `sessionId`.
     pub session_id: String,
     pub state: JobState,
@@ -66,9 +76,9 @@ pub struct Job {
 }
 
 impl Job {
-    /// Builds a job from the contents of a `state.json`; `None` when they are not a JSON
-    /// object or name no conversation.
-    pub(crate) fn parse(bytes: &[u8]) -> Option<Job> {
+    /// Builds job `job_id` from the contents of its `state.json`; `None` when they are not a
+    /// JSON object or name no conversation.
+    pub(crate) fn parse(job_id: &str, bytes: &[u8]) -> Option<Job> {
         let map: Map<String, Value> = serde_json::from_slice(bytes).ok()?;
         let text = |key: &str| map.get(key).and_then(Value::as_str);
         let session_id = text("resumeSessionId")
@@ -88,6 +98,7 @@ impl Job {
             .and_then(text::one_line)
             .or_else(|| text("detail").and_then(text::one_line));
         Some(Job {
+            job_id: job_id.to_string(),
             session_id: session_id.to_string(),
             state,
             summary,
@@ -98,8 +109,8 @@ impl Job {
 
 /// Reads the `state.json` of every job folder in `dir`: one job per conversation (the one
 /// updated last when several are on it), sorted by conversation id. A missing or unreadable
-/// folder gives an empty list; entries that are not folders, folders without a readable
-/// state and states that do not parse are skipped.
+/// folder gives an empty list; entries that are not folders, folders whose name is not a job
+/// id, folders without a readable state and states that do not parse are skipped.
 pub fn read_dir(dir: &Path) -> Vec<Job> {
     read_dir_with(dir, |path| read_small_file(path, MAX_FILE_BYTES))
 }
@@ -110,15 +121,18 @@ fn read_dir_with(dir: &Path, mut open: impl FnMut(&Path) -> io::Result<Vec<u8>>)
     let Ok(listing) = fs::read_dir(dir) else {
         return Vec::new();
     };
-    let mut folders: Vec<_> = listing
+    let mut folders: Vec<(String, PathBuf)> = listing
         .flatten()
         .filter(|item| item.file_type().is_ok_and(|kind| kind.is_dir()))
-        .map(|item| item.path())
+        .filter_map(|item| {
+            let name = item.file_name().into_string().ok()?;
+            is_job_id(&name).then(|| (name, item.path()))
+        })
         .collect();
     folders.sort();
     let jobs = folders
         .iter()
-        .filter_map(|folder| Job::parse(&open(&folder.join(STATE_FILE)).ok()?));
+        .filter_map(|(name, folder)| Job::parse(name, &open(&folder.join(STATE_FILE)).ok()?));
     newest_per_conversation(jobs)
 }
 

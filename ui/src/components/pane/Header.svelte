@@ -1,8 +1,9 @@
-<!-- Session header above the terminal: the title (editable in place), state in words (error text in its tooltip), working subagents, project and branch, tags, actions with a short notice beside them. It is a window drag region, except the title. -->
+<!-- Session header above the terminal: the title (editable in place), state in words (error text in its tooltip), working subagents, project and branch, tags, actions ("Remove" only for a background job, asking for a second click) with a short notice beside them. It is a window drag region, except the title. -->
 <script lang="ts">
   import TitleEditor from "./TitleEditor.svelte";
   import SessionTags from "../shared/SessionTags.svelte";
   import { archiveAction } from "../../lib/sessions/labels/archive";
+  import { removeAction } from "../../lib/sessions/labels/remove";
   import type { TitleRenamer } from "../../lib/sessions/labels/rename.svelte";
   import { sessionLampVariant } from "../../lib/sessions/model/lamp";
   import { shownBranch, stateLabel, type Session } from "../../lib/sessions/model/session";
@@ -17,6 +18,8 @@
     renamer,
     onopenineditor,
     onarchive,
+    onremove,
+    removing = false,
   }: {
     session: Session;
     now: number;
@@ -28,6 +31,10 @@
     onopenineditor?: () => void;
     /** "Archive" / "Unarchive". */
     onarchive?: () => void;
+    /** "Remove" / "Confirm remove" of a background-job session. */
+    onremove?: () => void;
+    /** The first click on "Remove" asked for a second one. */
+    removing?: boolean;
   } = $props();
 
   const branch = $derived(shownBranch(session));
@@ -35,6 +42,7 @@
   const state = $derived(`${stateLabel(session)} · ${relativeTime(session.since, now)}`);
   const subagents = $derived(subagentsText(session.subagents));
   const archive = $derived(archiveAction(session));
+  const remove = $derived(removeAction(session, removing));
   const rename = () => renamer.start(session.id);
   const unavailable = "Not available yet";
 </script>
@@ -81,6 +89,15 @@
     {@render action("Open in VS Code", onopenineditor)}
     {@render action("Rename", rename)}
     {@render action(archive.label, onarchive, archive.blocked)}
+    {#if remove}
+      <button
+        type="button"
+        class:confirm={remove.confirming}
+        disabled={!onremove || remove.blocked !== null}
+        title={onremove ? remove.title : unavailable}
+        onclick={() => onremove?.()}>{remove.label}</button
+      >
+    {/if}
   </div>
 </header>
 
@@ -166,5 +183,11 @@
 
   .actions button:disabled {
     color: var(--color-muted);
+  }
+
+  .actions button.confirm {
+    background: var(--color-signal);
+    color: var(--color-graphite);
+    font-weight: var(--weight-semibold);
   }
 </style>

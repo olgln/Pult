@@ -1,4 +1,4 @@
-// Tests for the window shell with the backend mocked: layout, version, live list, selection, opening and starting sessions, Open in VS Code, rename, archive from the header and from a row, shortcuts and their hints, clock, settings.
+// Tests for the window shell with the backend mocked: layout, version, live list, selection, opening and starting sessions, Open in VS Code, rename, archive from the header and from a row, remove of a background job, shortcuts and their hints, clock, settings.
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App.svelte";
@@ -11,6 +11,7 @@ import {
   markSeen,
   newSession,
   openSession,
+  removeSession,
   renameSession,
   watchSessions,
   type Opened,
@@ -26,6 +27,7 @@ vi.mock("./lib/backend/sessions", () => ({
   markSeen: vi.fn(),
   renameSession: vi.fn(),
   archiveSession: vi.fn(),
+  removeSession: vi.fn(),
 }));
 vi.mock("./lib/backend/editor", () => ({ openInEditor: vi.fn() }));
 vi.mock("./lib/backend/folder", () => ({ pickFolder: vi.fn() }));
@@ -94,6 +96,8 @@ beforeEach(() => {
   vi.mocked(renameSession).mockResolvedValue();
   vi.mocked(archiveSession).mockReset();
   vi.mocked(archiveSession).mockResolvedValue();
+  vi.mocked(removeSession).mockReset();
+  vi.mocked(removeSession).mockResolvedValue("Session removed");
   vi.mocked(openInEditor).mockReset();
   vi.mocked(openInEditor).mockResolvedValue({ copied: "pult attach 3" });
   vi.mocked(getPrefs).mockReset();
@@ -291,6 +295,19 @@ describe("App", () => {
     await fireEvent.click(screen.getByRole("button", { name: /Audit the logging setup/ }));
     await fireEvent.click(header().getByRole("button", { name: "Unarchive" }));
     expect(archiveSession).toHaveBeenLastCalledWith("audit", false);
+  });
+
+  it("removes a stopped background job from the header after a confirming click", async () => {
+    render(App);
+    const job = { id: "0c3f563e", state: "done", summary: null } as const;
+    backend.push([...list(NOW), stoppedSession({ id: "bg", title: "Nightly report", job })]);
+    await fireEvent.click(await screen.findByRole("button", { name: /Nightly report/ }));
+    await fireEvent.click(header().getByRole("button", { name: "Remove" }));
+    expect(removeSession).not.toHaveBeenCalled();
+    await fireEvent.click(header().getByRole("button", { name: "Confirm remove" }));
+    expect(removeSession).toHaveBeenCalledExactlyOnceWith("bg");
+    expect((await header().findByRole("status")).textContent).toBe("Session removed");
+    expect(header().getByRole("button", { name: "Remove" })).toBeTruthy();
   });
 
   it("archives a stopped session from its row without opening it", async () => {

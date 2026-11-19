@@ -56,6 +56,8 @@ fn every_command_answers_over_ipc() {
         invoke(&w, "open_in_editor", json!({ "id": "x" })),
         Err(json!(crate::editor::NOT_LISTED))
     );
+    let defaults = serde_json::to_value(pult_core::prefs::Prefs::default()).unwrap();
+    assert_eq!(invoke(&w, "prefs_get", json!({})), Ok(defaults));
     let refused = invoke(&w, "open_link", json!({ "url": "file:///" })).unwrap_err();
     assert!(
         refused.as_str().unwrap().contains("not an http(s) link"),
@@ -81,11 +83,26 @@ fn unknown_commands_and_bad_arguments_are_refused() {
     assert!(invoke(&w, "session_new", json!({ "extra": [] })).is_err());
     assert!(invoke(&w, "session_seen", json!({})).is_err());
     assert!(invoke(&w, "session_seen", json!({ "id": 7 })).is_err());
+    assert!(invoke(&w, "session_rename", json!({ "id": "x" })).is_err());
+    assert!(invoke(&w, "session_rename", json!({ "title": "x" })).is_err());
+    assert!(invoke(&w, "session_rename", json!({ "id": "x", "title": 7 })).is_err());
+    assert!(invoke(&w, "session_archive", json!({ "id": "x" })).is_err());
+    assert!(invoke(&w, "session_archive", json!({ "archived": true })).is_err());
+    assert!(
+        invoke(
+            &w,
+            "session_archive",
+            json!({ "id": "x", "archived": "yes" })
+        )
+        .is_err()
+    );
     assert!(invoke(&w, "open_link", json!({})).is_err());
     assert!(invoke(&w, "open_in_editor", json!({})).is_err());
     assert!(invoke(&w, "open_in_editor", json!({ "id": 7 })).is_err());
     assert!(invoke(&w, "watch_sessions", json!({})).is_err());
     assert!(invoke(&w, "watch_sessions", json!({ "onChange": 7 })).is_err());
+    assert!(invoke(&w, "prefs_set", json!({})).is_err());
+    assert!(invoke(&w, "prefs_set", json!({ "prefs": 7 })).is_err());
     assert!(invoke(&w, "terminal_open", json!({ "cols": 80 })).is_err());
     assert!(
         invoke(

@@ -12,8 +12,10 @@
 //! [`SessionFeed::session`] finds one row in a fresh list (for "Open in VS Code").
 //!
 //! [`SessionFeed::mark_seen`] notes that the user looked at a finished turn and, as the seen
-//! file is not watched, sends the changed list itself; [`SessionFeed::cleanup`] removes old
-//! hook records. Both run under the same lock, so the seen file has one writer at a time.
+//! file is not watched, sends the changed list itself; [`SessionFeed::rename`] and
+//! [`SessionFeed::set_archived`] do the same for Pult's own labels file.
+//! [`SessionFeed::cleanup`] removes old hook records. All of them run under the same lock,
+//! so the seen and labels files have one writer at a time.
 
 use std::io;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -127,6 +129,27 @@ impl SessionFeed {
         if inner.snapshotter(&self.paths).mark_seen(id, now_ms())? {
             inner.refresh(&self.paths);
         }
+        Ok(())
+    }
+
+    /// Gives conversation `id` the user's own title (`Snapshotter::rename`; a blank one
+    /// restores the automatic title) and sends the list at once if it changed.
+    pub fn rename(&self, id: &str, title: &str) -> io::Result<()> {
+        self.edit(|snapshotter| snapshotter.rename(id, title))
+    }
+
+    /// Archives conversation `id`, or restores it (`Snapshotter::set_archived`), and sends
+    /// the list at once if it changed.
+    pub fn set_archived(&self, id: &str, archived: bool) -> io::Result<()> {
+        self.edit(|snapshotter| snapshotter.set_archived(id, archived))
+    }
+
+    /// Runs `change` on the snapshotter under the lock; on success sends the list if it
+    /// differs from the last one sent (the labels file is not watched).
+    fn edit(&self, change: impl FnOnce(&Snapshotter) -> io::Result<()>) -> io::Result<()> {
+        let mut inner = self.lock();
+        change(inner.snapshotter(&self.paths))?;
+        inner.refresh(&self.paths);
         Ok(())
     }
 

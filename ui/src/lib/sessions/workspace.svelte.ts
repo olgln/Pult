@@ -1,27 +1,59 @@
-// The window's sessions: the live list, the opener and "Open in VS Code" wired together, explicit and automatic selections, the "New session" dialog with its start, seen turns and "needs you" notifications.
+// The window's sessions: the live list and the sidebar's view of it, the opener, "Open in VS Code", rename and archive with their header notice, explicit and automatic selections, the session shortcuts, the "New session" and settings dialogs, the preferences, seen turns and "needs you" notifications.
 import { untrack } from "svelte";
 import { notify, type Notify } from "../backend/notify";
-import { markSeen, newSession, type Opened } from "../backend/sessions";
+import { archiveSession, markSeen, newSession, type Opened } from "../backend/sessions";
+import { errorText } from "../ui/errors";
+import { HeaderNotice } from "../ui/notice.svelte";
+import { Preferences } from "../ui/prefs.svelte";
+import type { Shortcut } from "../ui/shortcuts";
+import { archiveAction, type Archive } from "./labels/archive";
+import { TitleRenamer, type Rename } from "./labels/rename.svelte";
 import { alertText, newlyWaiting } from "./list/alerts";
+import { nextForYou } from "./list/grouping";
 import { SessionList } from "./list/list.svelte";
 import { seenKey, sessionToMark } from "./list/seen";
+import { ListView } from "./list/view.svelte";
+import { isListed } from "./list/visible";
 import type { Session } from "./model/session";
 import { recentFolders, type Folder } from "./new/folders";
-import { EditorOpener } from "./open/editor.svelte";
+import { EditorOpener, type OpenInEditor } from "./open/editor";
 import { SessionOpener } from "./open/opener.svelte";
 
 export type NewSession = (cwd: string, extra: string[]) => Promise<Opened>;
 export type MarkSeen = (id: string) => Promise<void>;
 
+/** What the workspace is built from; tests replace the backend calls here. */
+export interface WorkspaceParts {
+  list: SessionList;
+  opener: SessionOpener;
+  create: NewSession;
+  seen: MarkSeen;
+  alert: Notify;
+  openInEditor: OpenInEditor;
+  rename: Rename;
+  archive: Archive;
+  prefs: Preferences;
+}
+
 export class Workspace {
+  /** The user's settings: the history limit and notifications follow them at once. */
+  readonly prefs: Preferences;
   /** Opens on the session that has waited longest, once the first list arrives. */
   readonly list: SessionList;
+  /** The search, the expanded groups and the rows as the sidebar shows them. */
+  readonly view: ListView;
   /** Opens the selected session once per selection; automatic selections open only what runs in tmux. */
   readonly opener: SessionOpener;
-  /** "Open in VS Code" for the selected session, with its notice. */
+  /** What the last header action did, or why it failed; only the selected session's. */
+  readonly notice: HeaderNotice;
+  /** "Open in VS Code" for the selected session. */
   readonly editor: EditorOpener;
+  /** The title field in the header of the selected session. */
+  readonly renamer: TitleRenamer;
   /** The "New session" dialog is open. */
   creating = $state(false);
+  /** The settings dialog is open. */
+  settings = $state(false);
   /** The folders the dialog offers. */
   declare readonly folders: Folder[];
   /** The window has focus; follows the window's `focus` and `blur` events. */
@@ -30,6 +62,7 @@ export class Workspace {
   readonly #create: NewSession;
   readonly #markSeen: MarkSeen;
   readonly #notify: Notify;
+  readonly #archive: Archive;
   /** The last finished turn reported as seen (`seenKey`), so it is reported once. */
   #seen: string | null = null;
   /** The list the alerts last compared against; null until the first list. */
@@ -37,22 +70,20 @@ export class Workspace {
 
   /**
    * Create it while a component initialises: its effects follow the selection, the window
-   * focus and the list for the component's lifetime. Call `list.start()` once the window mounts.
+   * focus and the list for the component's lifetime. Call `connect()` once the window mounts.
    */
-  constructor(
-    list = new SessionList(),
-    opener = new SessionOpener(),
-    create: NewSession = newSession,
-    seen: MarkSeen = markSeen,
-    alert: Notify = notify,
-    editor = new EditorOpener(),
-  ) {
-    this.list = list;
-    this.opener = opener;
-    this.editor = editor;
-    this.#create = create;
-    this.#markSeen = seen;
-    this.#notify = alert;
+  constructor(parts: Partial<WorkspaceParts> = {}) {
+    this.prefs = parts.prefs ?? new Preferences();
+    this.list = parts.list ?? new SessionList();
+    this.view = new ListView(this.list, () => this.prefs.current.historyPerProject);
+    this.opener = parts.opener ?? new SessionOpener();
+    this.notice = new HeaderNotice();
+    this.editor = new EditorOpener(this.notice, parts.openInEditor);
+    this.renamer = new TitleRenamer(this.notice, parts.rename);
+    this.#create = parts.create ?? newSession;
+    this.#markSeen = parts.seen ?? markSeen;
+    this.#notify = parts.alert ?? notify;
+    this.#archive = parts.archive ?? archiveSession;
     this.folders = $derived(recentFolders(this.list.sessions));
 
     $effect(() => {
@@ -88,10 +119,20 @@ export class Workspace {
       untrack(() => this.opener.select(selected, false));
     });
 
-    // An editor notice belongs to the session it was made for.
+    // A notice belongs to the session it was made for; a title field closes with another selection.
     $effect(() => {
       const id = this.list.selectedId;
-      untrack(() => this.editor.select(id));
+      untrack(() => {
+        this.notice.select(id);
+        this.renamer.cancel();
+      });
+    });
+
+    // A session hidden in the archive does not stay selected: archiving it empties the pane.
+    $effect(() => {
+      const selected = this.list.selected;
+      const hidden = selected !== null && !isListed(selected, this.view.showArchived);
+      if (hidden) untrack(() => this.list.deselect());
     });
 
     // The new session's row is selected once it appears in the list, running in its tmux session.
@@ -99,6 +140,12 @@ export class Workspace {
       const id = this.opener.newRow(this.list.sessions);
       if (id !== null) untrack(() => this.list.select(id));
     });
+  }
+
+  /** Subscribes to the list and loads the preferences; call once, when the window mounts. */
+  connect(): void {
+    this.list.start();
+    void this.prefs.load();
   }
 
   /** Reports a finished turn once; a failure forgets it, so the next change retries. */
@@ -110,8 +157,9 @@ export class Workspace {
     });
   }
 
-  /** Notifies, unless the user is already looking at the session. */
+  /** Notifies, unless notifications are off or the user is already looking at the session. */
   #alert(session: Session): void {
+    if (!this.prefs.current.notifications) return;
     if (this.focused && session.id === this.list.selectedId) return;
     const { title, body } = alertText(session);
     void this.#notify(title, body);
@@ -123,10 +171,60 @@ export class Workspace {
     this.opener.select(this.list.selected, true);
   }
 
+  /** A dialog is open; the rest of the window is inert. */
+  get dialogOpen(): boolean {
+    return this.creating || this.settings;
+  }
+
+  /** Window shortcuts do nothing while a dialog is open or a title is being edited. */
+  get shortcutsPaused(): boolean {
+    return this.dialogOpen || this.renamer.editing !== null;
+  }
+
+  /** ⌘, and the sidebar's "Settings": opens the dialog without the last save's failure. */
+  openSettings(): void {
+    this.prefs.dismissError();
+    this.settings = true;
+  }
+
+  /**
+   * ⌘N opens the "New session" dialog, ⌘, the settings; ⌘1 … ⌘9 open the row at that place
+   * in the sidebar's order, ⌘0 the listed session that waits longest (`nextForYou`). Nothing
+   * happens when there is no such row.
+   * ⌘K (`search`) belongs to the sidebar.
+   */
+  shortcut(shortcut: Exclude<Shortcut, { kind: "search" }>): void {
+    if (shortcut.kind === "new") {
+      this.creating = true;
+      return;
+    }
+    if (shortcut.kind === "settings") {
+      this.openSettings();
+      return;
+    }
+    const target =
+      shortcut.kind === "row" ? this.view.order[shortcut.index] : nextForYou(this.view.listed);
+    if (target) this.choose(target.id);
+  }
+
   /** "Open in VS Code" in the header of the selected session. */
   openInEditor(): void {
     const id = this.list.selectedId;
     if (id !== null) void this.editor.run(id);
+  }
+
+  /**
+   * "Archive" / "Unarchive" in the header of the selected session; ignored while it may not
+   * be archived. The backend sends the changed list; a failure goes to the header notice.
+   */
+  async toggleArchive(): Promise<void> {
+    const session = this.list.selected;
+    if (session === null || archiveAction(session).blocked !== null) return;
+    try {
+      await this.#archive(session.id, !session.archived);
+    } catch (error) {
+      this.notice.show({ id: session.id, text: errorText(error), error: true });
+    }
   }
 
   /**

@@ -1,41 +1,47 @@
-<!-- Left column: title strip (drag region, room for the window buttons), search, the grouped session list (or why there is none yet), "New session". -->
+<!-- Left column: title strip (drag region, room for the window buttons), search, the grouped session list as the view shows it (or why there is none yet) with the archive toggle below it, "New session", and a quiet "Settings". -->
 <script lang="ts">
   import NewSessionButton from "./NewSessionButton.svelte";
   import SearchField from "./SearchField.svelte";
   import SessionGroup from "./SessionGroup.svelte";
-  import { sidebarSections } from "../../lib/sessions/list/grouping";
-  import { filterSessions } from "../../lib/sessions/list/search";
+  import SettingsButton from "./SettingsButton.svelte";
   import type { ListState } from "../../lib/sessions/list/list.svelte";
-  import type { Session } from "../../lib/sessions/model/session";
+  import type { ListView } from "../../lib/sessions/list/view.svelte";
   import { versionLabel, type VersionState } from "../../lib/ui/version";
 
   let {
-    sessions,
+    view,
     now,
-    selectedId,
     onselect,
     onnew,
+    onsettings,
     version,
     listState = "ready",
     error = null,
+    hints = false,
   }: {
-    sessions: Session[];
+    /** The search, the expanded groups and the rows in the order ⌘1 … ⌘9 follow. */
+    view: ListView;
     now: number;
-    selectedId: string | null;
     onselect: (id: string) => void;
     onnew?: () => void;
+    /** Opens the settings dialog; no "Settings" button without it. */
+    onsettings?: () => void;
     version: VersionState;
     listState?: ListState;
     /** Why the list is unavailable, for the tooltip. */
     error?: string | null;
+    /** Shows the ⌘-digits of the first nine rows (while ⌘ is held). */
+    hints?: boolean;
   } = $props();
 
-  let query = $state("");
-  // Search shows every match; the history limit applies only to the plain list.
-  const searching = $derived(query.trim() !== "");
+  let search: SearchField;
 
-  const sections = $derived(sidebarSections(filterSessions(sessions, query)));
-  const empty = $derived(sections.needsYou.length === 0 && sections.projects.length === 0);
+  /** ⌘K. */
+  export function focusSearch(): void {
+    search.focus();
+  }
+
+  const sections = $derived(view.visible);
 </script>
 
 <aside class="sidebar" aria-label="Sessions">
@@ -43,7 +49,7 @@
     <span class="version" data-testid="version">{versionLabel(version)}</span>
   </div>
 
-  <SearchField bind:query />
+  <SearchField bind:this={search} bind:query={view.query} />
 
   <nav class="list" aria-label="Session list">
     {#if listState === "loading"}
@@ -55,31 +61,46 @@
         <SessionGroup
           title="Needs you"
           waiting
-          sessions={sections.needsYou}
+          rows={sections.needsYou}
+          count={sections.needsYou.length}
           {now}
-          {selectedId}
+          selectedId={view.selectedId}
           {onselect}
+          {hints}
         />
       {/if}
       {#each sections.projects as group (group.project)}
         <SessionGroup
           title={group.project}
-          sessions={group.sessions}
-          limited={!searching}
+          rows={group.rows}
+          count={group.count}
+          start={group.start}
+          limitHides={group.limitHides}
+          expanded={group.expanded}
+          ontoggle={() => view.toggle(group.project)}
           {now}
-          {selectedId}
+          selectedId={view.selectedId}
           {onselect}
+          {hints}
         />
       {/each}
-      {#if empty}
-        <p class="empty">
-          {sessions.length === 0 ? "No sessions yet." : "No sessions match the search."}
-        </p>
+      {#if view.emptyNote}
+        <p class="empty">{view.emptyNote}</p>
+      {/if}
+      {#if view.archiveToggle}
+        <button
+          type="button"
+          class="archived"
+          onclick={() => view.toggleArchived()}>{view.archiveToggle}</button
+        >
       {/if}
     {/if}
   </nav>
 
   <NewSessionButton {onnew} />
+  {#if onsettings}
+    <SettingsButton {onsettings} />
+  {/if}
 </aside>
 
 <style>
@@ -115,5 +136,18 @@
   .empty {
     padding: 14px var(--space-2) 0;
     color: var(--color-muted);
+  }
+
+  .archived {
+    margin-top: 14px;
+    padding: 3px var(--space-2);
+    border-radius: var(--radius-row);
+    font-size: var(--text-sm);
+    color: var(--color-muted);
+  }
+
+  .archived:hover {
+    background: var(--color-hover);
+    color: inherit;
   }
 </style>

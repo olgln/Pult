@@ -52,6 +52,8 @@ export interface Session {
   pids: number[];
   tmuxSession: string | null;
   kind: Kind | null;
+  /** The user archived it in Pult: hidden from the list unless archived sessions are shown. */
+  archived: boolean;
 }
 
 /**

@@ -8,8 +8,8 @@ export type KeyEventLike = Pick<
 
 /**
  * - `xterm`: xterm.js encodes the key (letters, Ctrl, Option as Meta, Esc, arrows, IME).
- * - `app`: xterm.js ignores it; it reaches the app shortcuts (⌘K, ⌘N) and the macOS menu
- *   (⌘C copies an xterm.js selection, ⌘V pastes as bracketed paste, ⌘Q, ⌘W).
+ * - `app`: xterm.js ignores it; it reaches the app shortcuts (⌘K, ⌘N, ⌘0 … ⌘9) and the
+ *   macOS menu (⌘C copies an xterm.js selection, ⌘V pastes as bracketed paste, ⌘Q, ⌘W).
  * - `send`: we write this sequence instead (on keydown only).
  */
 export type KeyAction = { kind: "xterm" } | { kind: "app" } | { kind: "send"; data: string };

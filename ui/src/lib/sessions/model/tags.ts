@@ -1,4 +1,4 @@
-// What the views say about where a session runs: its tags (place, conflict, unknown liveness) and why it cannot be opened here.
+// What the views say about where a session runs: its tags (place, conflict, unknown liveness, archived) and why it cannot be opened here.
 import { runState, type Place, type Session } from "./session";
 
 /** A small tag next to the time or in the header; `warn` tags stand out. */
@@ -31,7 +31,13 @@ const UNKNOWN_TAG: Tag = {
   warn: false,
 };
 
-/** Every tag of a session: where it runs, more than one process, unknown liveness. */
+const ARCHIVED_TAG: Tag = {
+  text: "Archived",
+  tooltip: "Hidden from the list until it is unarchived",
+  warn: false,
+};
+
+/** Every tag of a session: where it runs, more than one process, unknown liveness, archived. */
 export function sessionTags(session: Session): Tag[] {
   const tags: Tag[] = [];
   const place = session.place && PLACE_TAGS[session.place];
@@ -45,6 +51,7 @@ export function sessionTags(session: Session): Tag[] {
     });
   }
   if (runState(session) === "unknown") tags.push(UNKNOWN_TAG);
+  if (session.archived) tags.push(ARCHIVED_TAG);
   return tags;
 }
 

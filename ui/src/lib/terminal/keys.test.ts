@@ -49,6 +49,14 @@ describe("keyAction", () => {
     expect(keyAction(key("a", { metaKey: true, shiftKey: true }))).toEqual({ kind: "app" });
   });
 
+  it("never types the window's ⌘-digits, even with extra modifiers", () => {
+    for (const d of "0123456789") {
+      expect(keyAction(key(d, { metaKey: true })), d).toEqual({ kind: "app" });
+    }
+    expect(keyAction(key("!", { metaKey: true, shiftKey: true }))).toEqual({ kind: "app" });
+    expect(keyAction(key("Meta", { metaKey: true }))).toEqual({ kind: "app" });
+  });
+
   it("maps ⌘ + arrows and Backspace to line editing keys", () => {
     for (const [k, data] of Object.entries(COMMAND_KEYS)) {
       expect(keyAction(key(k, { metaKey: true }))).toEqual({ kind: "send", data });

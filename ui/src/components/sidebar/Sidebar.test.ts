@@ -1,7 +1,9 @@
-// Tests for the sidebar: drag strip, version, "Needs you" on top, project groups, history limit, search, list states.
+// Tests for the sidebar: drag strip, version, "Needs you" on top, project groups, history limit, search, the archive toggle, ⌘-digits and hints, ⌘K focus, list states, the Settings button.
 import { fireEvent, render, screen, within } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
 import Sidebar from "./Sidebar.svelte";
+import { ListView } from "../../lib/sessions/list/view.svelte";
+import type { Session } from "../../lib/sessions/model/session";
 import { NOW, makeSession, stoppedSession } from "../../testing/session";
 
 const sessions = [
@@ -10,17 +12,17 @@ const sessions = [
   stoppedSession({ id: "d", title: "Docs one", project: "docs-site" }),
 ];
 
-function renderSidebar(list = sessions, extra = {}) {
+function renderSidebar(list: Session[] = sessions, extra = {}) {
   const onselect = vi.fn();
+  const view = new ListView({ sessions: list, selectedId: "a" });
   const result = render(Sidebar, {
-    sessions: list,
+    view,
     now: NOW,
-    selectedId: "a",
     onselect,
     version: { kind: "ready", version: "0.1.0" },
     ...extra,
   });
-  return { ...result, onselect };
+  return { ...result, onselect, view };
 }
 
 const groupNames = () =>
@@ -71,12 +73,43 @@ describe("Sidebar", () => {
     const old = Array.from({ length: 6 }, (_, i) =>
       stoppedSession({ id: `o${i}`, title: `Old ${i}`, since: NOW - i * 60_000 }),
     );
-    renderSidebar(old);
+    const { view } = renderSidebar(old);
     expect(screen.getAllByRole("listitem")).toHaveLength(5);
-    expect(screen.getByRole("button", { name: "Show all (6)" })).toBeTruthy();
+    const more = screen.getByRole("button", { name: "Show all (6)" });
+    await fireEvent.click(more);
+    expect(screen.getAllByRole("listitem")).toHaveLength(6);
+    expect(more.textContent).toBe("Show fewer");
+    await fireEvent.click(more);
+    expect(screen.getAllByRole("listitem")).toHaveLength(5);
     await fireEvent.input(screen.getByRole("searchbox"), { target: { value: "old" } });
+    expect(view.query).toBe("old");
     expect(screen.getAllByRole("listitem")).toHaveLength(6);
     expect(screen.queryByRole("button", { name: /Show all/ })).toBeNull();
+  });
+
+  it("numbers the rows in the view's order across the groups, and hints only when asked", async () => {
+    const { view, rerender } = renderSidebar();
+    const rows = screen.getAllByRole("listitem").map((li) => within(li).getByRole("button"));
+    expect(rows.map((b) => b.getAttribute("aria-keyshortcuts"))).toEqual([
+      "Meta+1",
+      "Meta+2",
+      "Meta+3",
+    ]);
+    expect(rows.map((b) => b.textContent)).toEqual(
+      view.order.map((s) => expect.stringContaining(s.title)),
+    );
+    expect(document.querySelectorAll(".when.hint")).toHaveLength(0);
+    await rerender({ hints: true });
+    expect(document.querySelectorAll(".when.hint")).toHaveLength(3);
+  });
+
+  it("focuses the search with its text selected through focusSearch", async () => {
+    const { component } = renderSidebar();
+    const box = screen.getByRole<HTMLInputElement>("searchbox");
+    await fireEvent.input(box, { target: { value: "docs" } });
+    component.focusSearch();
+    expect(document.activeElement).toBe(box);
+    expect([box.selectionStart, box.selectionEnd]).toEqual([0, 4]);
   });
 
   it("shows a quiet placeholder while the list loads", () => {
@@ -94,8 +127,39 @@ describe("Sidebar", () => {
     expect(screen.getByRole("status").hasAttribute("title")).toBe(false);
   });
 
-  it("has a New session button", () => {
+  it("hides archived sessions behind a quiet toggle below the list", async () => {
+    const archived = stoppedSession({ id: "x", title: "Shelved one", project: "docs-site", archived: true });
+    const { view } = renderSidebar([...sessions, archived]);
+    expect(screen.queryByRole("button", { name: /Shelved one/ })).toBeNull();
+    const toggle = screen.getByRole("button", { name: "Archived (1)" });
+    expect(toggle.closest("nav")).not.toBeNull();
+    await fireEvent.click(toggle);
+    expect(view.showArchived).toBe(true);
+    expect(screen.getByRole("button", { name: /Shelved one/ }).classList.contains("archived")).toBe(true);
+    expect(toggle.textContent).toBe("Hide archived");
+    await fireEvent.click(toggle);
+    expect(screen.queryByRole("button", { name: /Shelved one/ })).toBeNull();
+  });
+
+  it("has no archive toggle without archived sessions, and says when every session is archived", () => {
+    const { unmount } = renderSidebar();
+    expect(screen.queryByRole("button", { name: /Archived/ })).toBeNull();
+    unmount();
+    renderSidebar([stoppedSession({ archived: true })]);
+    expect(screen.getByText("Every session is archived.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Archived (1)" })).toBeTruthy();
+  });
+
+  it("has a New session button, and a Settings button once it has a handler", () => {
     renderSidebar();
     expect(screen.getByRole("button", { name: "New session" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Settings" })).toBeNull();
+  });
+
+  it("opens the settings from its button", async () => {
+    const onsettings = vi.fn();
+    renderSidebar(sessions, { onsettings });
+    await fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    expect(onsettings).toHaveBeenCalledOnce();
   });
 });

@@ -1,44 +1,62 @@
-<!-- Session header above the terminal: title, state in words (error text in its tooltip), working subagents, project and branch, tags, actions with a short notice beside them. It is a window drag region. -->
+<!-- Session header above the terminal: the title (editable in place), state in words (error text in its tooltip), working subagents, project and branch, tags, actions with a short notice beside them. It is a window drag region, except the title. -->
 <script lang="ts">
+  import TitleEditor from "./TitleEditor.svelte";
   import SessionTags from "../shared/SessionTags.svelte";
+  import { archiveAction } from "../../lib/sessions/labels/archive";
+  import type { TitleRenamer } from "../../lib/sessions/labels/rename.svelte";
   import { sessionLampVariant } from "../../lib/sessions/model/lamp";
   import { shownBranch, stateLabel, type Session } from "../../lib/sessions/model/session";
   import { subagentsText } from "../../lib/sessions/model/subagents";
-  import type { EditorNotice } from "../../lib/sessions/open/editor.svelte";
+  import type { Notice } from "../../lib/ui/notice.svelte";
   import { relativeTime } from "../../lib/ui/time";
 
   let {
     session,
     now,
     notice = null,
+    renamer,
     onopenineditor,
-    onrename,
+    onarchive,
   }: {
     session: Session;
     now: number;
     /** What the last action did, or why it failed; the owner shows only this session's. */
-    notice?: Pick<EditorNotice, "text" | "error"> | null;
+    notice?: Pick<Notice, "text" | "error"> | null;
+    /** "Rename" and the title field. */
+    renamer: TitleRenamer;
     /** Actions stay disabled until a handler is given. */
     onopenineditor?: () => void;
-    onrename?: () => void;
+    /** "Archive" / "Unarchive". */
+    onarchive?: () => void;
   } = $props();
 
   const branch = $derived(shownBranch(session));
   const where = $derived(branch ? `${session.project}, branch ${branch}` : session.project);
   const state = $derived(`${stateLabel(session)} · ${relativeTime(session.since, now)}`);
   const subagents = $derived(subagentsText(session.subagents));
+  const archive = $derived(archiveAction(session));
+  const rename = () => renamer.start(session.id);
   const unavailable = "Not available yet";
 </script>
 
-{#snippet action(label: string, run: (() => void) | undefined)}
-  <button type="button" disabled={!run} title={run ? undefined : unavailable} onclick={() => run?.()}
-    >{label}</button
+{#snippet action(label: string, run: (() => void) | undefined, blocked: string | null = null)}
+  <button
+    type="button"
+    disabled={!run || blocked !== null}
+    title={run ? (blocked ?? undefined) : unavailable}
+    onclick={() => run?.()}>{label}</button
   >
 {/snippet}
 
 <header class="header" data-tauri-drag-region="deep">
   <div class="text">
-    <h1 class="title ellipsis">{session.title}</h1>
+    <TitleEditor
+      title={session.title}
+      editing={renamer.editing === session.id}
+      onstart={rename}
+      onsave={(value) => void renamer.save(session, value)}
+      oncancel={() => renamer.cancel()}
+    />
     <p class="meta">
       <span
         class={`state numeric state--${sessionLampVariant(session)}`}
@@ -61,7 +79,8 @@
       >
     {/if}
     {@render action("Open in VS Code", onopenineditor)}
-    {@render action("Rename", onrename)}
+    {@render action("Rename", rename)}
+    {@render action(archive.label, onarchive, archive.blocked)}
   </div>
 </header>
 
@@ -80,11 +99,6 @@
   .text {
     flex: 0 1 auto;
     min-width: 8em;
-  }
-
-  .title {
-    font-size: var(--text-lg);
-    font-weight: var(--weight-semibold);
   }
 
   .meta {

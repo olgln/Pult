@@ -1,6 +1,7 @@
-// Tests for mounting the terminal with fake xterm.js and backend: open, stream, type, resize, links, keys, show, detach, teardown.
+// Tests for mounting the terminal with fake xterm.js and backend: open, stream, type, resize, links, keys, settings, show, detach, teardown.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RESIZE_DEBOUNCE_MS, mountTerminal } from "./mount";
+import type { TerminalPrefs } from "./deps";
 import { fakeConnection, fakeDeps } from "../../testing/terminal";
 
 afterEach(() => {
@@ -123,6 +124,28 @@ describe("mountTerminal", () => {
     mountTerminal(document.createElement("div"), TMUX, fake.deps(() => {}));
     await settle();
     expect(fake.states).toEqual([{ kind: "ready", renderer: "dom" }]);
+  });
+
+  it("follows the settings: read when xterm.js is created, Option as Meta also later", async () => {
+    const fake = fakeDeps();
+    const prefs: TerminalPrefs = { optionIsMeta: true, renderer: "webgl" };
+    const read = vi.fn(() => prefs);
+    const mounted = mountTerminal(document.createElement("div"), TMUX, fake.deps(() => {}), read);
+    mounted.setOptionIsMeta(false); // not created yet: nothing to change
+    expect(read).not.toHaveBeenCalled();
+    prefs.optionIsMeta = false;
+    prefs.renderer = "dom";
+    await settle();
+    const term = fake.terms[0]!;
+    expect(read).toHaveBeenCalledOnce();
+    expect(term.options.macOptionIsMeta).toBe(false);
+    expect(term.addons).toHaveLength(2); // fit, links: no WebGL
+    expect(fake.states).toEqual([{ kind: "ready", renderer: "dom" }]);
+    mounted.setOptionIsMeta(true);
+    expect(term.options.macOptionIsMeta).toBe(true);
+    mounted.dispose();
+    mounted.setOptionIsMeta(false);
+    expect(term.options.macOptionIsMeta).toBe(true);
   });
 
   it("goes on when the fonts fail to load", async () => {

@@ -1,4 +1,4 @@
-// Tests for a session row: content, tag, doing line, subagent count, selection, waiting glow, click.
+// Tests for a session row: content, tag, archived, doing line, subagent count, selection, waiting glow, click, ⌘-digit hint.
 import { fireEvent, render, screen } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
 import SessionRow from "./SessionRow.svelte";
@@ -6,10 +6,10 @@ import { NOW, makeSession, stoppedSession } from "../../testing/session";
 
 const MIN = 60_000;
 
-function renderRow(overrides = {}, selected = false) {
+function renderRow(overrides = {}, selected = false, hint: { digit?: number; hint?: boolean } = {}) {
   const onselect = vi.fn();
   const session = makeSession(overrides);
-  render(SessionRow, { session, now: NOW, selected, onselect });
+  render(SessionRow, { session, now: NOW, selected, onselect, ...hint });
   return { onselect, button: screen.getByRole("button") };
 }
 
@@ -80,6 +80,13 @@ describe("SessionRow", () => {
     const button = screen.getByRole("button");
     expect(button.classList.contains("off")).toBe(true);
     expect(button.classList.contains("unknown")).toBe(false);
+    expect(button.classList.contains("archived")).toBe(false);
+  });
+
+  it("dims an archived session further and tags it", () => {
+    const { button } = renderRow({ archived: true });
+    expect(button.classList.contains("archived")).toBe(true);
+    expect(button.querySelector(".tag")!.textContent).toBe("Archived");
   });
 
   it("shows a session of unknown liveness as neither running nor stopped", () => {
@@ -103,5 +110,31 @@ describe("SessionRow", () => {
     expect(screen.getByRole("img", { name: "Error" }).getAttribute("title")).toBe(
       "Error: rate_limit",
     );
+  });
+
+  it("has no shortcut without a digit", () => {
+    const { button } = renderRow();
+    expect(button.hasAttribute("aria-keyshortcuts")).toBe(false);
+    expect(button.querySelector("kbd")).toBeNull();
+  });
+
+  it("names its ⌘-digit and shows it in place of the time only as a hint", () => {
+    const { button } = renderRow({}, false, { digit: 3 });
+    expect(button.getAttribute("aria-keyshortcuts")).toBe("Meta+3");
+    const kbd = button.querySelector("kbd")!;
+    expect(kbd.textContent).toBe("⌘3");
+    // Both stay in one cell; the class decides which one is visible.
+    expect(kbd.parentElement!.classList.contains("hint")).toBe(false);
+    expect(kbd.parentElement).toBe(button.querySelector("time")!.parentElement);
+  });
+
+  it("marks the hint as shown while hinting", () => {
+    const { button } = renderRow({}, false, { digit: 1, hint: true });
+    expect(button.querySelector(".when")!.classList.contains("hint")).toBe(true);
+  });
+
+  it("ignores the hint flag without a digit", () => {
+    const { button } = renderRow({}, false, { hint: true });
+    expect(button.querySelector(".when")!.classList.contains("hint")).toBe(false);
   });
 });

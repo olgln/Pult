@@ -1,4 +1,4 @@
-// Tests for a session's tags and its place note: where it runs, conflicts, unknown liveness.
+// Tests for a session's tags and its place note: where it runs, conflicts, unknown liveness, archived.
 import { describe, expect, it } from "vitest";
 import { placeNote, sessionTags } from "./tags";
 import { makeSession, stoppedSession } from "../../../testing/session";
@@ -43,12 +43,16 @@ describe("sessionTags", () => {
     ]);
   });
 
-  it("lists several tags in a fixed order", () => {
-    expect(texts({ place: "external", conflict: true, liveness: "unknown" })).toEqual([
-      "External",
-      "2 processes",
-      "Unknown",
+  it("tags an archived session", () => {
+    expect(sessionTags(stoppedSession({ archived: true }))).toEqual([
+      { text: "Archived", tooltip: "Hidden from the list until it is unarchived", warn: false },
     ]);
+  });
+
+  it("lists several tags in a fixed order", () => {
+    expect(
+      texts({ place: "external", conflict: true, liveness: "unknown", archived: true }),
+    ).toEqual(["External", "2 processes", "Unknown", "Archived"]);
   });
 });
 

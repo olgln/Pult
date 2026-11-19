@@ -1,11 +1,14 @@
-<!-- Window shell: wires the session workspace (list, opener, "Open in VS Code", "New session" dialog), the clock and the version into the sidebar, the main pane and the dialog. -->
+<!-- Window shell: wires the session workspace (list, opener, header actions and notice, preferences, "New session" and settings dialogs), the window shortcuts, the clock and the version into the sidebar, the main pane and the dialogs. -->
 <script lang="ts">
   import { onMount } from "svelte";
   import NewSessionDialog from "./components/dialogs/NewSessionDialog.svelte";
+  import SettingsDialog from "./components/dialogs/SettingsDialog.svelte";
   import SessionPane from "./components/pane/SessionPane.svelte";
   import Sidebar from "./components/sidebar/Sidebar.svelte";
   import { appVersion } from "./lib/backend/app";
   import { Clock } from "./lib/ui/clock.svelte";
+  import { ShortcutHints } from "./lib/ui/hints.svelte";
+  import { appShortcut } from "./lib/ui/shortcuts";
   import { Workspace } from "./lib/sessions/workspace.svelte";
   import { loadVersion, type VersionState } from "./lib/ui/version";
 
@@ -19,19 +22,39 @@
   });
 
   const workspace = new Workspace();
-  const { list, opener, editor } = workspace;
+  const { list, opener, prefs } = workspace;
+  const hints = new ShortcutHints();
+  let sidebar: Sidebar;
 
-  // One subscription for the window's lifetime (the backend has no unsubscribe yet).
-  onMount(() => list.start());
+  // One subscription for the window's lifetime (the backend has no unsubscribe yet), and
+  // the preferences, loaded once.
+  onMount(() => workspace.connect());
+
+  /**
+   * Every window shortcut, also while the terminal has the keyboard (xterm.js leaves ⌘ keys
+   * to the app, see `lib/terminal/keys.ts`). An open dialog and the title field keep their
+   * keys to themselves.
+   */
+  function onkeydown(event: KeyboardEvent) {
+    const shortcut = appShortcut(event);
+    if (shortcut === null || workspace.shortcutsPaused) return;
+    event.preventDefault();
+    if (shortcut.kind === "search") sidebar.focusSearch();
+    else workspace.shortcut(shortcut);
+  }
 </script>
 
-<div class="shell" inert={workspace.creating}>
+<svelte:window {onkeydown} />
+
+<div class="shell" inert={workspace.dialogOpen}>
   <Sidebar
-    sessions={list.sessions}
+    bind:this={sidebar}
+    view={workspace.view}
     now={clock.now}
-    selectedId={list.selectedId}
+    hints={hints.shown && !workspace.shortcutsPaused}
     onselect={(id) => workspace.choose(id)}
     onnew={() => (workspace.creating = true)}
+    onsettings={() => workspace.openSettings()}
     {version}
     listState={list.state}
     error={list.error}
@@ -43,10 +66,13 @@
     listState={list.state}
     pane={opener.pane}
     pool={opener.pool}
-    editorNotice={editor.notice}
+    notice={workspace.notice.shown}
+    renamer={workspace.renamer}
     onopen={() => opener.open()}
     onopenineditor={() => workspace.openInEditor()}
+    onarchive={() => void workspace.toggleArchive()}
     onended={(key) => opener.ended(key)}
+    terminalPrefs={prefs.current}
   />
 </div>
 
@@ -55,6 +81,15 @@
     folders={workspace.folders}
     onstart={(cwd, extra) => workspace.start(cwd, extra)}
     onclose={() => (workspace.creating = false)}
+  />
+{/if}
+
+{#if workspace.settings}
+  <SettingsDialog
+    initial={prefs.current}
+    error={prefs.error}
+    onsave={(next) => prefs.save(next)}
+    onclose={() => (workspace.settings = false)}
   />
 {/if}
 

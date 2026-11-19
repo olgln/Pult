@@ -1,4 +1,4 @@
-// Tests for the terminal view with fake xterm.js and backend: attaches to its tmux session, notes, reconnects, hides and shows.
+// Tests for the terminal view with fake xterm.js and backend: attaches to its tmux session, notes, reconnects, hides and shows, follows the settings.
 import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
 import Terminal from "./Terminal.svelte";
@@ -56,14 +56,33 @@ describe("Terminal", () => {
     const { rerender } = render(Terminal, { tmuxSession: TMUX, deps: fake.deps });
     await waitFor(() => expect(screen.getByRole("region").dataset.state).toBe("ready"));
     const term = fake.terms[0]!;
+    expect(screen.getByRole("region").hasAttribute("data-terminal-shown")).toBe(true);
     await rerender({ active: false });
     expect(screen.queryByRole("region")).toBeNull(); // display: none
+    expect(document.querySelector("[data-terminal-shown]")).toBeNull();
     term.focused = false;
     await rerender({ active: true });
-    expect(screen.getByRole("region")).toBeTruthy();
+    expect(screen.getByRole("region").hasAttribute("data-terminal-shown")).toBe(true);
     expect(term.focused).toBe(true);
     expect(fake.fits[0]!.fit).toHaveBeenCalledTimes(2);
     expect(fake.connection.close).not.toHaveBeenCalled();
+  });
+
+  it("opens with the settings, and follows Option as Meta while open", async () => {
+    const fake = fakeDeps();
+    const { rerender } = render(Terminal, {
+      tmuxSession: TMUX,
+      deps: fake.deps,
+      prefs: { optionIsMeta: false, renderer: "dom" },
+    });
+    await waitFor(() => expect(screen.getByRole("region").dataset.state).toBe("ready"));
+    const term = fake.terms[0]!;
+    expect(term.options.macOptionIsMeta).toBe(false);
+    expect(fake.states).toEqual([{ kind: "ready", renderer: "dom" }]);
+    await rerender({ prefs: { optionIsMeta: true, renderer: "webgl" } });
+    expect(term.options.macOptionIsMeta).toBe(true);
+    expect(fake.terms).toHaveLength(1); // the renderer waits for the next terminal
+    expect(fake.open).toHaveBeenCalledOnce();
   });
 
   it("detaches when it is removed", async () => {

@@ -1,23 +1,20 @@
-// Tests for a titled group of sessions: heading, count, list semantics, selection, the history limit.
+// Tests for a titled group of sessions: heading, count, list semantics, selection, the "Show all" button, ⌘-digits.
 import { fireEvent, render, screen, within } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
 import SessionGroup from "./SessionGroup.svelte";
-import { NOW, makeSession, stoppedSession } from "../../testing/session";
+import { NOW, makeSession } from "../../testing/session";
 
 const sessions = [
   makeSession({ id: "a", title: "First" }),
   makeSession({ id: "b", title: "Second" }),
 ];
 
+const base = { now: NOW, selectedId: null, onselect: vi.fn() };
+const shortcuts = () => screen.getAllByRole("button").map((b) => b.getAttribute("aria-keyshortcuts"));
+
 describe("SessionGroup", () => {
   it("is a region named by its title, with a count and a list of rows", () => {
-    render(SessionGroup, {
-      title: "acme-api",
-      sessions,
-      now: NOW,
-      selectedId: "b",
-      onselect: vi.fn(),
-    });
+    render(SessionGroup, { ...base, title: "acme-api", rows: sessions, count: 2, selectedId: "b" });
     const region = screen.getByRole("region", { name: "acme-api" });
     expect(within(region).getByRole("heading", { level: 2 }).textContent).toContain("2");
     const items = within(region).getAllByRole("listitem");
@@ -25,74 +22,61 @@ describe("SessionGroup", () => {
     const current = within(region).getAllByRole("button").map((b) => b.ariaCurrent);
     expect(current).toEqual([null, "true"]);
     expect(region.classList.contains("waiting")).toBe(false);
+    expect(screen.queryByRole("button", { name: /Show/ })).toBeNull();
   });
 
   it("can be styled as the waiting block", () => {
-    render(SessionGroup, {
-      title: "Needs you",
-      waiting: true,
-      sessions,
-      now: NOW,
-      selectedId: null,
-      onselect: vi.fn(),
-    });
+    render(SessionGroup, { ...base, title: "Needs you", waiting: true, rows: sessions, count: 2 });
     expect(screen.getByRole("region", { name: "Needs you" }).classList.contains("waiting")).toBe(
       true,
     );
   });
-});
 
-describe("SessionGroup history limit", () => {
-  const history = [
-    makeSession({ id: "live", title: "Live one" }),
-    ...Array.from({ length: 7 }, (_, i) =>
-      stoppedSession({ id: `old${i}`, title: `Old ${i}`, since: NOW - i * 60_000 }),
-    ),
-  ];
-  const rowCount = () => screen.getAllByRole("listitem").length;
+  it("numbers its rows from 1 without hints by default", () => {
+    render(SessionGroup, { ...base, title: "acme-api", rows: sessions, count: 2 });
+    expect(shortcuts()).toEqual(["Meta+1", "Meta+2"]);
+    expect(document.querySelectorAll(".when.hint")).toHaveLength(0);
+  });
 
-  function renderGroup(limited: boolean) {
-    render(SessionGroup, {
+  it("numbers its rows from its start up to the ninth, and passes the hint flag on", async () => {
+    const { rerender } = render(SessionGroup, {
+      ...base,
       title: "acme-api",
-      sessions: history,
-      now: NOW,
-      selectedId: null,
-      onselect: vi.fn(),
-      limited,
+      rows: sessions,
+      count: 2,
+      start: 8,
+      hints: true,
     });
-  }
+    expect(shortcuts()).toEqual(["Meta+9", null]);
+    expect(document.querySelectorAll(".when.hint")).toHaveLength(1);
+    await rerender({ start: 9 });
+    expect(shortcuts()).toEqual([null, null]);
+  });
 
-  it("shows the live sessions and the latest five others, then expands and collapses", async () => {
-    renderGroup(true);
-    expect(rowCount()).toBe(6);
+  it("offers Show all while the limit hides rows, and Show fewer once expanded", async () => {
+    const ontoggle = vi.fn();
+    const { rerender } = render(SessionGroup, {
+      ...base,
+      title: "acme-api",
+      rows: sessions,
+      count: 8,
+      limitHides: 6,
+      ontoggle,
+    });
     expect(screen.getByRole("heading", { level: 2 }).textContent).toContain("8");
     const more = screen.getByRole("button", { name: "Show all (8)" });
     expect(more.getAttribute("aria-expanded")).toBe("false");
     expect(more.getAttribute("aria-controls")).toBe(screen.getByRole("list").id);
     await fireEvent.click(more);
-    expect(rowCount()).toBe(8);
+    expect(ontoggle).toHaveBeenCalledOnce();
+    await rerender({ expanded: true });
     expect(more.textContent).toBe("Show fewer");
     expect(more.getAttribute("aria-expanded")).toBe("true");
-    await fireEvent.click(more);
-    expect(rowCount()).toBe(6);
   });
 
-  it("shows everything without a button when not limited", () => {
-    renderGroup(false);
-    expect(rowCount()).toBe(8);
-    expect(screen.queryByRole("button", { name: /Show/ })).toBeNull();
-  });
-
-  it("has no button when the limit hides nothing", () => {
-    render(SessionGroup, {
-      title: "docs-site",
-      sessions: history.slice(0, 3),
-      now: NOW,
-      selectedId: null,
-      onselect: vi.fn(),
-      limited: true,
-    });
-    expect(rowCount()).toBe(3);
-    expect(screen.queryByRole("button", { name: /Show/ })).toBeNull();
+  it("does nothing on Show all without a handler", async () => {
+    render(SessionGroup, { ...base, title: "acme-api", rows: sessions, count: 8, limitHides: 6 });
+    await fireEvent.click(screen.getByRole("button", { name: "Show all (8)" }));
+    expect(screen.getByRole("button", { name: "Show all (8)" })).toBeTruthy();
   });
 });

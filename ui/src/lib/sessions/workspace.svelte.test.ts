@@ -1,12 +1,16 @@
-// Tests for the window's sessions: automatic and explicit opens, "Open in VS Code" for the selection, starting a new session and selecting its row once listed, seen turns, notifications.
+// Tests for the window's sessions: automatic and explicit opens, "Open in VS Code", rename and archive for the selection, the session shortcuts, starting a new session and selecting its row once listed, seen turns, notifications, the preferences and the settings dialog.
 import { flushSync } from "svelte";
 import { describe, expect, it, vi } from "vitest";
 import type { Opened } from "../backend/sessions";
 import { SessionList } from "./list/list.svelte";
-import { EditorOpener, type OpenInEditor } from "./open/editor.svelte";
+import type { Archive } from "./labels/archive";
+import type { Rename } from "./labels/rename.svelte";
+import type { OpenInEditor } from "./open/editor";
 import { SessionOpener } from "./open/opener.svelte";
 import { Workspace, type MarkSeen, type NewSession } from "./workspace.svelte";
 import type { Notify } from "../backend/notify";
+import { DEFAULT_PREFS, type Prefs } from "../backend/prefs";
+import { Preferences } from "../ui/prefs.svelte";
 import { NOW, fakeWatch, makeSession, stoppedSession } from "../../testing/session";
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -22,20 +26,29 @@ function setup() {
   const markSeen = vi.fn<MarkSeen>(() => Promise.resolve());
   const notify = vi.fn<Notify>(() => Promise.resolve());
   const openInEditor = vi.fn<OpenInEditor>(() => Promise.resolve({ copied: null }));
+  const rename = vi.fn<Rename>(() => Promise.resolve());
+  const archive = vi.fn<Archive>(() => Promise.resolve());
+  const getPrefs = vi.fn(() => Promise.resolve<Prefs>({ ...DEFAULT_PREFS, historyPerProject: 2 }));
+  const setPrefs = vi.fn((next: Prefs) => Promise.resolve(next));
+  const prefs = new Preferences({ get: getPrefs, set: setPrefs });
   let workspace: Workspace;
   const stop = $effect.root(() => {
-    workspace = new Workspace(
-      new SessionList(backend.watch),
-      new SessionOpener(open),
+    workspace = new Workspace({
+      list: new SessionList(backend.watch),
+      opener: new SessionOpener(open),
       create,
-      markSeen,
-      notify,
-      new EditorOpener(openInEditor),
-    );
+      seen: markSeen,
+      alert: notify,
+      openInEditor,
+      rename,
+      archive,
+      prefs,
+    });
   });
   flushSync(); // the effects, the focus listeners among them, are set up
   workspace!.list.start();
-  return { backend, open, create, markSeen, notify, openInEditor, workspace: workspace!, stop };
+  const mocks = { open, create, markSeen, notify, openInEditor, rename, archive, getPrefs, setPrefs };
+  return { backend, ...mocks, workspace: workspace!, stop };
 }
 
 const focus = (event: "focus" | "blur") => {
@@ -100,11 +113,188 @@ describe("Workspace", () => {
     workspace.openInEditor();
     await settle();
     expect(openInEditor).toHaveBeenCalledExactlyOnceWith("a");
-    expect(workspace.editor.notice).toEqual({ id: "a", text: "Opened in VS Code.", error: false });
+    expect(workspace.notice.shown).toEqual({ id: "a", text: "Opened in VS Code.", error: false });
     workspace.choose("b");
     flushSync();
-    expect(workspace.editor.notice).toBeNull();
+    expect(workspace.notice.shown).toBeNull();
     stop();
+  });
+
+  describe("rename", () => {
+    it("edits the selected title, closes the field with another selection, and pauses shortcuts", async () => {
+      const { backend, rename, workspace, stop } = setup();
+      backend.push([makeSession({ id: "a", title: "Alpha", status: "needs_you" }), makeSession({ id: "b" })]);
+      flushSync();
+      expect(workspace.shortcutsPaused).toBe(false);
+      workspace.renamer.start("a");
+      expect(workspace.shortcutsPaused).toBe(true);
+      workspace.choose("b");
+      flushSync();
+      expect(workspace.renamer.editing).toBeNull();
+      workspace.choose("a");
+      flushSync();
+      workspace.renamer.start("a");
+      await workspace.renamer.save(workspace.list.selected!, "Beta");
+      expect(rename).toHaveBeenCalledExactlyOnceWith("a", "Beta");
+      workspace.creating = true;
+      expect(workspace.shortcutsPaused).toBe(true);
+      stop();
+    });
+
+    it("shows a failure in the header notice of that session", async () => {
+      const { backend, rename, workspace, stop } = setup();
+      rename.mockRejectedValueOnce("Cannot rename the session: disk full");
+      backend.push([makeSession({ id: "a", status: "needs_you" })]);
+      flushSync();
+      workspace.renamer.start("a");
+      await workspace.renamer.save(workspace.list.selected!, "Beta");
+      expect(workspace.notice.shown).toEqual({
+        id: "a",
+        text: "Cannot rename the session: disk full",
+        error: true,
+      });
+      stop();
+    });
+  });
+
+  describe("archive", () => {
+    const old = stoppedSession({ id: "old", title: "Old" });
+
+    it("archives the selected stopped session and then selects nothing", async () => {
+      const { backend, archive, workspace, stop } = setup();
+      await workspace.toggleArchive();
+      backend.push([old, makeSession({ id: "live" })]);
+      workspace.choose("old");
+      flushSync();
+      await workspace.toggleArchive();
+      expect(archive).toHaveBeenCalledExactlyOnceWith("old", true);
+      backend.push([{ ...old, archived: true }, makeSession({ id: "live" })]);
+      flushSync();
+      expect(workspace.list.selectedId).toBeNull();
+      expect(workspace.opener.pane).toEqual({ kind: "none" });
+      stop();
+    });
+
+    it("keeps an archived session selected while it runs again, and lets go once it stops", () => {
+      const { backend, workspace, stop } = setup();
+      const back = makeSession({ id: "back", status: "working", archived: true });
+      backend.push([back]);
+      workspace.choose("back");
+      flushSync();
+      expect(workspace.view.order.map((s) => s.id)).toEqual(["back"]);
+      backend.push([stoppedSession({ id: "back", archived: true })]);
+      flushSync();
+      expect(workspace.list.selectedId).toBeNull();
+      stop();
+    });
+
+    it("keeps an archived session selected while archived sessions are shown, and unarchives it", async () => {
+      const { backend, archive, workspace, stop } = setup();
+      workspace.view.toggleArchived();
+      backend.push([{ ...old, archived: true }]);
+      workspace.choose("old");
+      flushSync();
+      expect(workspace.list.selectedId).toBe("old");
+      await workspace.toggleArchive();
+      expect(archive).toHaveBeenCalledExactlyOnceWith("old", false);
+      workspace.view.toggleArchived(); // hiding them lets go of the selection
+      flushSync();
+      expect(workspace.list.selectedId).toBeNull();
+      stop();
+    });
+
+    it("does not archive a live session, and shows a failure", async () => {
+      const { backend, archive, workspace, stop } = setup();
+      backend.push([makeSession({ id: "live", status: "needs_you" }), old]);
+      flushSync();
+      await workspace.toggleArchive();
+      expect(archive).not.toHaveBeenCalled();
+      archive.mockRejectedValueOnce("Cannot archive the session: disk full");
+      workspace.choose("old");
+      flushSync();
+      await workspace.toggleArchive();
+      const text = "Cannot archive the session: disk full";
+      expect(workspace.notice.shown).toEqual({ id: "old", text, error: true });
+      stop();
+    });
+  });
+
+  describe("shortcuts", () => {
+    const MIN = 60_000;
+    const list = [
+      makeSession({ id: "late", project: "docs-site", status: "needs_you", since: NOW - MIN }),
+      makeSession({ id: "early", project: "zeta", status: "needs_you", since: NOW - 3 * MIN }),
+      makeSession({ id: "busy", title: "Busy", project: "acme-api", status: "working" }),
+      stoppedSession({ id: "old", title: "Old", project: "acme-api" }),
+    ];
+
+    it("opens the dialog on ⌘N", () => {
+      const { workspace, stop } = setup();
+      workspace.shortcut({ kind: "new" });
+      expect(workspace.creating).toBe(true);
+      expect(workspace.dialogOpen).toBe(true);
+      expect(workspace.shortcutsPaused).toBe(true);
+      stop();
+    });
+
+    it("opens the settings on ⌘, without the last save's failure, and pauses the shortcuts", async () => {
+      const { setPrefs, workspace, stop } = setup();
+      setPrefs.mockRejectedValueOnce("Cannot save the settings: disk full");
+      await workspace.prefs.save(DEFAULT_PREFS);
+      expect(workspace.prefs.error).not.toBeNull();
+      expect(workspace.dialogOpen).toBe(false);
+      workspace.shortcut({ kind: "settings" });
+      expect(workspace.settings).toBe(true);
+      expect(workspace.prefs.error).toBeNull();
+      expect(workspace.dialogOpen).toBe(true);
+      expect(workspace.shortcutsPaused).toBe(true);
+      stop();
+    });
+
+    it("opens the row at that place of the visible order, also under a search", () => {
+      const { backend, open, workspace, stop } = setup();
+      backend.push(list);
+      flushSync();
+      expect(workspace.view.order.map((s) => s.id)).toEqual(["early", "late", "busy", "old"]);
+      workspace.shortcut({ kind: "row", index: 2 });
+      expect(workspace.list.selectedId).toBe("busy");
+      workspace.view.query = "old";
+      workspace.shortcut({ kind: "row", index: 0 });
+      expect(workspace.list.selectedId).toBe("old");
+      expect(open.mock.calls).toEqual([["early"], ["busy"], ["old"]]);
+      stop();
+    });
+
+    it("does nothing for a row past the end", () => {
+      const { backend, open, workspace, stop } = setup();
+      backend.push(list);
+      flushSync();
+      workspace.shortcut({ kind: "row", index: 4 });
+      expect(workspace.list.selectedId).toBe("early");
+      expect(open).toHaveBeenCalledExactlyOnceWith("early");
+      stop();
+    });
+
+    it("jumps to the longest waiting on ⌘0, and does nothing when nobody waits", () => {
+      const { backend, open, workspace, stop } = setup();
+      backend.push(list);
+      flushSync();
+      workspace.choose("old");
+      workspace.view.query = "busy"; // ⌘0 looks past the search
+      workspace.shortcut({ kind: "waiting" });
+      expect(workspace.list.selectedId).toBe("early");
+      backend.push(list.slice(2));
+      flushSync();
+      workspace.choose("old");
+      workspace.shortcut({ kind: "waiting" });
+      expect(workspace.list.selectedId).toBe("old");
+      backend.push([{ ...list[1]!, archived: true }, ...list.slice(2)]); // waiting again: listed
+      flushSync();
+      workspace.shortcut({ kind: "waiting" });
+      expect(workspace.list.selectedId).toBe("early");
+      expect(open.mock.calls).toEqual([["early"], ["old"], ["early"], ["old"], ["early"]]);
+      stop();
+    });
   });
 
   describe("seen turns", () => {
@@ -219,12 +409,51 @@ describe("Workspace", () => {
       stop();
     });
 
+    it("sends none while they are turned off, and again once they are back on", async () => {
+      const { backend, notify, workspace, stop } = setup();
+      backend.push([rate, docs]);
+      flushSync();
+      await workspace.prefs.save({ ...DEFAULT_PREFS, notifications: false });
+      backend.push([rate, { ...docs, status: "needs_you" }]);
+      flushSync();
+      expect(notify).not.toHaveBeenCalled();
+      await workspace.prefs.save(DEFAULT_PREFS);
+      backend.push([{ ...rate, status: "needs_you" }, { ...docs, status: "needs_you" }]);
+      flushSync();
+      expect(notify).toHaveBeenCalledExactlyOnceWith("Raise the limit", "Needs you · acme-api");
+      stop();
+    });
+
     it("does nothing while the list is unavailable", async () => {
       const { backend, notify, stop } = setup();
       backend.fail(new Error("no backend"));
       await settle();
       flushSync();
       expect(notify).not.toHaveBeenCalled();
+      stop();
+    });
+  });
+
+  describe("preferences", () => {
+    it("are loaded when connecting, and the history limit follows them at once", async () => {
+      const { backend, getPrefs, workspace, stop } = setup();
+      const old = Array.from({ length: 4 }, (_, i) => stoppedSession({ id: `old${i}`, since: NOW - i }));
+      backend.push(old);
+      flushSync();
+      expect(workspace.view.order).toHaveLength(4); // the default limit, 5
+      const list = new SessionList(fakeWatch().watch);
+      const watch = vi.spyOn(list, "start");
+      const fresh = $effect.root(() => {
+        const other = new Workspace({ list, prefs: workspace.prefs, opener: workspace.opener });
+        other.connect();
+      });
+      expect(watch).toHaveBeenCalledOnce();
+      expect(getPrefs).toHaveBeenCalledOnce();
+      await settle();
+      expect(workspace.view.order.map((s) => s.id)).toEqual(["old0", "old1"]);
+      await workspace.prefs.save({ ...DEFAULT_PREFS, historyPerProject: 3 });
+      expect(workspace.view.order).toHaveLength(3);
+      fresh();
       stop();
     });
   });

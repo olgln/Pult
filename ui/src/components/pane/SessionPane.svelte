@@ -1,15 +1,16 @@
-<!-- Right column: the selected session's header and its pooled terminal (or a note in its place), a new session's terminal, or the empty state. -->
+<!-- Right column: the selected session's header (with its notice, rename and archive) and its pooled terminal (or a note in its place), a new session's terminal, or the empty state. -->
 <script lang="ts">
   import EmptyState from "./EmptyState.svelte";
   import Header from "./Header.svelte";
   import PaneNote from "./PaneNote.svelte";
   import TerminalPool from "../terminal/TerminalPool.svelte";
   import type { ListState } from "../../lib/sessions/list/list.svelte";
-  import type { EditorNotice } from "../../lib/sessions/open/editor.svelte";
+  import type { TitleRenamer } from "../../lib/sessions/labels/rename.svelte";
   import { NO_PANE, paneNote, type Pane } from "../../lib/sessions/open/pane";
   import type { Session } from "../../lib/sessions/model/session";
-  import type { TerminalDeps, TerminalState } from "../../lib/terminal/deps";
+  import type { TerminalDeps, TerminalPrefs, TerminalState } from "../../lib/terminal/deps";
   import { EMPTY_POOL, type Pool } from "../../lib/terminal/pool";
+  import type { Notice } from "../../lib/ui/notice.svelte";
 
   let {
     session,
@@ -18,10 +19,13 @@
     listState = "ready",
     pane = NO_PANE,
     pool = EMPTY_POOL,
-    editorNotice = null,
+    notice = null,
+    renamer,
     onopen,
     onopenineditor,
+    onarchive,
     onended,
+    terminalPrefs,
     terminalDeps,
   }: {
     session: Session | null;
@@ -32,32 +36,38 @@
     pane?: Pane;
     /** The attached terminals; only `pool.shown` is visible. */
     pool?: Pool;
-    /** The "Open in VS Code" notice; shown only in the header of the session it was made for. */
-    editorNotice?: EditorNotice | null;
+    /** The header notice; shown only in the header of the session it was made for. */
+    notice?: Notice | null;
+    /** "Rename" and the title field in the header. */
+    renamer: TitleRenamer;
     /** Opens the selected session: "Open session", "Try again", "Reconnect". */
     onopen: () => void;
     /** "Open in VS Code" in the header; disabled without it. */
     onopenineditor?: () => void;
+    /** "Archive" / "Unarchive" in the header; disabled without it. */
+    onarchive?: () => void;
     /** A pooled terminal ended or could not open. */
     onended: (key: number) => void;
+    /** The terminal settings ("Option key is Meta", renderer). */
+    terminalPrefs?: TerminalPrefs;
     /** Tests replace xterm.js and the backend here. */
     terminalDeps?: (onState: (state: TerminalState) => void) => TerminalDeps;
   } = $props();
 
   const note = $derived(session && paneNote(pane, session));
-  const notice = $derived(editorNotice?.id === session?.id ? editorNotice : null);
+  const shown = $derived(notice?.id === session?.id ? notice : null);
 </script>
 
 <main class="main">
   {#if session}
-    <Header {session} {now} {notice} {onopenineditor} />
+    <Header {session} {now} notice={shown} {renamer} {onopenineditor} {onarchive} />
     {#if note}
       <PaneNote {note} onaction={onopen} />
     {/if}
   {:else if pane.kind !== "new"}
     <EmptyState {hasSessions} {listState} />
   {/if}
-  <TerminalPool {pool} {onended} onreconnect={onopen} deps={terminalDeps} />
+  <TerminalPool {pool} {onended} onreconnect={onopen} prefs={terminalPrefs} deps={terminalDeps} />
 </main>
 
 <style>

@@ -1,6 +1,6 @@
-// Tests for the dialog focus trap: which elements are tab stops, wrapping at both ends, other keys.
+// Tests for keyboard focus: the dialog focus trap (tab stops, wrapping at both ends, other keys) and handing it to the shown terminal.
 import { afterEach, describe, expect, it } from "vitest";
-import { tabStops, trapTab } from "./focus";
+import { focusTerminal, tabStops, trapTab } from "./focus";
 
 afterEach(() => {
   document.body.innerHTML = "";
@@ -81,5 +81,21 @@ describe("trapTab", () => {
     trapTab(event, root);
     expect(event.defaultPrevented).toBe(false);
     expect(focused()).toBe("last");
+  });
+});
+
+describe("focusTerminal", () => {
+  it("focuses the textarea of the shown terminal, not a hidden one", () => {
+    document.body.innerHTML = `
+      <section><textarea id="hidden"></textarea></section>
+      <section data-terminal-shown><div><textarea id="shown"></textarea></div></section>`;
+    expect(focusTerminal()).toBe(true);
+    expect(focused()).toBe("shown");
+  });
+
+  it("is false when no terminal is shown or it is not open yet", () => {
+    document.body.innerHTML = `<section><textarea></textarea></section><section data-terminal-shown></section>`;
+    expect(focusTerminal(document.body)).toBe(false);
+    expect(document.activeElement).toBe(document.body);
   });
 });

@@ -1,10 +1,11 @@
-// Tests for the "Needs you" block, project grouping and the order inside a project.
+// Tests for the "Needs you" block, project grouping, the order inside a project and where ⌘0 jumps.
 import { describe, expect, it } from "vitest";
 import { NOW, makeSession, stoppedSession } from "../../../testing/session";
 import {
   compareInProject,
   longestWaiting,
   needsYou,
+  nextForYou,
   projectGroups,
   sidebarSections,
 } from "./grouping";
@@ -123,5 +124,37 @@ describe("longestWaiting", () => {
 
   it("is null when nobody waits", () => {
     expect(longestWaiting([makeSession()])).toBeNull();
+  });
+});
+
+describe("nextForYou", () => {
+  const MIN = 60_000;
+  const done = (id: string, since: number, extra = {}) =>
+    makeSession({ id, status: "done", since, ...extra });
+
+  it("is the longest waiting of several waiting sessions, before any finished turn", () => {
+    const sessions = [
+      done("finished", NOW - 60 * MIN),
+      makeSession({ id: "second", status: "needs_you", since: NOW - 2 * MIN }),
+      makeSession({ id: "first", status: "needs_you", since: NOW - 5 * MIN }),
+      makeSession({ id: "third", status: "needs_you", since: NOW - MIN }),
+    ];
+    expect(nextForYou(sessions)?.id).toBe("first");
+  });
+
+  it("falls back to the oldest unseen finished turn of a live session", () => {
+    const sessions = [
+      done("recent", NOW - MIN),
+      done("oldest", NOW - 9 * MIN),
+      done("unsure", NOW - 20 * MIN, { liveness: "unknown" }),
+      makeSession({ id: "busy", status: "working", since: NOW - 30 * MIN }),
+      makeSession({ id: "unsure-wait", status: "needs_you", liveness: "unknown" }),
+    ];
+    expect(nextForYou(sessions)?.id).toBe("oldest");
+  });
+
+  it("is null when nobody waits and no turn is unseen", () => {
+    expect(nextForYou([makeSession({ status: "idle" }), stoppedSession()])).toBeNull();
+    expect(nextForYou([])).toBeNull();
   });
 });

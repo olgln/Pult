@@ -17,6 +17,18 @@ describe("TerminalPool", () => {
     expect(screen.getAllByRole("region", { name: "Terminal" }).map((r) => r.dataset.tmuxSession)).toEqual(["pult-b"]);
   });
 
+  it("passes the settings to every terminal", async () => {
+    const fake = fakeDeps();
+    const prefs = { optionIsMeta: false, renderer: "dom" as const };
+    render(TerminalPool, { pool: twoPooled, onended: vi.fn(), onreconnect: vi.fn(), prefs, deps: fake.deps });
+    await waitFor(() => expect(fake.states).toHaveLength(2));
+    expect(fake.terms.map((t) => t.options.macOptionIsMeta)).toEqual([false, false]);
+    expect(fake.states).toEqual([
+      { kind: "ready", renderer: "dom" },
+      { kind: "ready", renderer: "dom" },
+    ]);
+  });
+
   it("shows nothing for a hidden pool, keeping the terminals attached", async () => {
     const fake = fakeDeps();
     render(TerminalPool, { pool: hidePool(twoPooled), onended: vi.fn(), onreconnect: vi.fn(), deps: fake.deps });

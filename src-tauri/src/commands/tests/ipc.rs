@@ -75,6 +75,8 @@ fn unknown_commands_and_bad_arguments_are_refused() {
     assert!(invoke(&w, "session_open", json!({ "id": 7 })).is_err());
     assert!(invoke(&w, "session_new", json!({ "cwd": "/" })).is_err());
     assert!(invoke(&w, "session_new", json!({ "extra": [] })).is_err());
+    assert!(invoke(&w, "session_seen", json!({})).is_err());
+    assert!(invoke(&w, "session_seen", json!({ "id": 7 })).is_err());
     assert!(invoke(&w, "open_link", json!({})).is_err());
     assert!(invoke(&w, "watch_sessions", json!({})).is_err());
     assert!(invoke(&w, "watch_sessions", json!({ "onChange": 7 })).is_err());

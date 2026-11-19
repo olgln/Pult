@@ -1,10 +1,12 @@
 //! The feed on a temp home: a first list at once, later lists only when they changed, one
-//! subscriber at a time.
+//! subscriber at a time; a seen turn sends its list at once; old hook records are removed.
 
+use pult_core::hooks::state::HookStatus;
 use pult_core::sessions::{Paths, Session, SessionLiveness, Status};
+use pult_core::testing::hook_record;
 
-use super::super::SessionFeed;
 use super::super::feed::should_send;
+use super::super::{SessionFeed, now_ms};
 use crate::test_support::{TempHome, recording_subscriber};
 
 fn session(id: &str) -> Session {
@@ -19,6 +21,7 @@ fn session(id: &str) -> Session {
         place: None,
         doing: None,
         error: None,
+        subagents: 0,
         liveness: SessionLiveness::NotRunning,
         conflict: false,
         pids: Vec::new(),
@@ -88,4 +91,52 @@ fn a_new_subscriber_replaces_the_old_one_and_a_gone_one_is_dropped() {
     home.add_live_entry("00000000-0000-4000-8000-000000000008");
     assert!(!feed.refresh(), "the subscriber is gone");
     assert_eq!(second_lists.len(), 2);
+}
+
+#[test]
+fn marking_a_done_turn_seen_sends_the_list_with_the_row_idle() {
+    let home = TempHome::with_fixtures();
+    let id = "00000000-0000-4000-8000-0000000000d1";
+    home.add_live_entry(id);
+    home.add_hook_state(&hook_record(id, HookStatus::Done, now_ms() - 1000));
+    let feed = feed(&home);
+    feed.mark_seen(id).unwrap();
+    assert!(
+        !feed.refresh(),
+        "marked before any subscriber: nothing sent"
+    );
+
+    let other = "00000000-0000-4000-8000-0000000000d2";
+    home.add_live_entry(other);
+    home.add_hook_state(&hook_record(other, HookStatus::Done, now_ms() - 1000));
+    let (sub, lists) = recording_subscriber();
+    feed.subscribe(sub);
+    assert_eq!(lists.status(other), Some(Status::Done));
+
+    feed.mark_seen(other).unwrap();
+    assert_eq!(lists.len(), 2, "the seen file is not watched: sent at once");
+    assert_eq!(lists.status(other), Some(Status::Idle));
+
+    // Already seen later than now: nothing changes, nothing is sent.
+    home.set_seen(other, u64::MAX);
+    feed.mark_seen(other).unwrap();
+    assert_eq!(lists.len(), 2);
+}
+
+#[test]
+fn cleanup_removes_old_hook_records_only() {
+    let home = TempHome::empty();
+    let feed = feed(&home);
+    assert_eq!(feed.cleanup(), 0, "no state folder yet");
+
+    let (old, fresh) = (
+        "00000000-0000-4000-8000-0000000000e1",
+        "00000000-0000-4000-8000-0000000000e2",
+    );
+    home.add_hook_state(&hook_record(old, HookStatus::Done, 1_000));
+    home.add_hook_state(&hook_record(fresh, HookStatus::Done, now_ms()));
+    assert_eq!(feed.cleanup(), 1);
+    assert!(!home.hook_file(old).exists());
+    assert!(home.hook_file(fresh).exists());
+    assert_eq!(feed.cleanup(), 0);
 }

@@ -47,6 +47,17 @@ fn window(attach: Attach) -> (tauri::App<MockRuntime>, WebviewWindow<MockRuntime
     )
 }
 
+/// A mock window on `feed` with a tmux that does not exist: for the commands that only
+/// read or mark the list.
+fn window_on(feed: SessionFeed) -> (tauri::App<MockRuntime>, WebviewWindow<MockRuntime>) {
+    let tmux = pult_core::tmux::Tmux::new("/nonexistent/tmux");
+    let attach = Attach {
+        tmux: tmux.clone(),
+        home: "/".into(),
+    };
+    window_with(attach, launcher_for(tmux, None), feed)
+}
+
 /// A mock window with the app's state and every command registered, as `main` builds it.
 fn window_with(
     attach: Attach,

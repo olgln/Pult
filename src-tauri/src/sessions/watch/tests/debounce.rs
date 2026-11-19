@@ -1,9 +1,9 @@
-//! The debounce and the slow timer, with explicit times.
+//! The debounce, the slow timer and the hourly throttle, with explicit times.
 
 use std::time::Instant;
 
 use super::super::Timing;
-use super::super::debounce::{Debounce, Due, Schedule};
+use super::super::debounce::{Debounce, Due, Every, Schedule};
 use super::{T, ms};
 
 #[test]
@@ -72,4 +72,16 @@ fn the_slow_timer_fires_without_events_and_takes_over_a_pending_burst() {
     assert_eq!(s.next_wake(), t0 + ms(10_000));
     assert_eq!(s.due(t0 + ms(10_000)), tick);
     assert_eq!(s.next_wake(), t0 + ms(15_000), "the burst was served");
+}
+
+#[test]
+fn rare_work_is_due_at_once_and_then_once_per_period() {
+    let t0 = Instant::now();
+    let mut every = Every::new(ms(1000));
+    assert!(every.due(t0));
+    assert!(!every.due(t0));
+    assert!(!every.due(t0 + ms(999)));
+    assert!(every.due(t0 + ms(1000)));
+    assert!(!every.due(t0 + ms(1500)));
+    assert!(every.due(t0 + ms(2500)));
 }

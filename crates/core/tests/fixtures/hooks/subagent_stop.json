@@ -1,0 +1,1 @@
+{"session_id": "00000000-0000-4000-8000-00000000c0de", "transcript_path": "/work/demo/.transcripts/demo.jsonl", "cwd": "/work/demo", "hook_event_name": "SubagentStop", "agent_id": "agent-demo-1", "agent_type": "Explore", "stop_hook_active": false, "last_assistant_message": "SECRET-ANSWER"}

@@ -78,3 +78,68 @@ fn error_messages() {
     );
     assert_eq!(ArgError::TooMany.to_string(), "too many arguments");
 }
+
+#[test]
+fn hook_ignores_whatever_follows() {
+    assert_eq!(parse_args(&args(&["hook"])), Ok(Command::Hook));
+    assert_eq!(
+        parse_args(&args(&["hook", "--anything", "at", "all"])),
+        Ok(Command::Hook)
+    );
+}
+
+#[test]
+fn hooks_sub_commands() {
+    let change = |action, yes| Ok(Command::Hooks(Hooks::Change { action, yes }));
+    assert_eq!(
+        parse_args(&args(&["hooks", "status"])),
+        Ok(Command::Hooks(Hooks::Status))
+    );
+    assert_eq!(
+        parse_args(&args(&["hooks", "install"])),
+        change(Action::Install, false)
+    );
+    assert_eq!(
+        parse_args(&args(&["hooks", "install", "--yes"])),
+        change(Action::Install, true)
+    );
+    assert_eq!(
+        parse_args(&args(&["hooks", "uninstall"])),
+        change(Action::Uninstall, false)
+    );
+    assert_eq!(
+        parse_args(&args(&["hooks", "uninstall", "--yes"])),
+        change(Action::Uninstall, true)
+    );
+}
+
+#[test]
+fn bad_hooks_arguments() {
+    let unknown = |arg: &str| Err(ArgError::Unknown(arg.into()));
+    assert_eq!(
+        parse_args(&args(&["hooks"])),
+        Err(ArgError::Missing(HOOKS_SUBCOMMANDS))
+    );
+    assert_eq!(parse_args(&args(&["hooks", "enable"])), unknown("enable"));
+    assert_eq!(parse_args(&args(&["hooks", "--yes"])), unknown("--yes"));
+    assert_eq!(
+        parse_args(&args(&["hooks", "status", "--yes"])),
+        unknown("--yes")
+    );
+    assert_eq!(
+        parse_args(&args(&["hooks", "status", "a", "b"])),
+        Err(ArgError::TooMany)
+    );
+    assert_eq!(
+        parse_args(&args(&["hooks", "install", "-y"])),
+        unknown("-y")
+    );
+    assert_eq!(
+        parse_args(&args(&["hooks", "uninstall", "--yes", "--yes"])),
+        Err(ArgError::TooMany)
+    );
+    assert_eq!(
+        ArgError::Missing("sub-command").to_string(),
+        "missing sub-command"
+    );
+}

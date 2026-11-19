@@ -7,6 +7,8 @@ use crate::testing::{FakeProcesses, PrivateServer, TempDir, fixture, started_at}
 use std::collections::BTreeMap;
 use std::time::SystemTime;
 
+mod hooks;
+
 const BASIC: &str = include_str!("../../../tests/fixtures/transcripts/basic.jsonl");
 const RENAMED: &str = include_str!("../../../tests/fixtures/transcripts/renamed.jsonl");
 const MESSY: &str = include_str!("../../../tests/fixtures/transcripts/messy.jsonl");
@@ -108,6 +110,8 @@ fn paths_from_home() {
         paths.cache_file,
         Path::new("/home/dev/.pult/cache/index.json")
     );
+    assert_eq!(paths.state_dir, Path::new("/home/dev/.pult/state"));
+    assert_eq!(paths.seen_file, Path::new("/home/dev/.pult/seen.json"));
 }
 
 #[test]

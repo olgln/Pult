@@ -1,4 +1,4 @@
-// Tests for the session header: title, state line, project and branch, tag, actions, drag region.
+// Tests for the session header: title, state line, subagents, project and branch, tag, actions, drag region.
 import { fireEvent, render, screen } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
 import Header from "./Header.svelte";
@@ -21,7 +21,15 @@ describe("Header", () => {
     expect(state.classList.contains("state--wait")).toBe(true);
     expect(container.querySelector(".meta")!.textContent).toContain("acme-api, branch main");
     expect(container.querySelector(".tag")).toBeNull();
+    expect(container.querySelector(".subagents")).toBeNull();
     expect(container.querySelector('header[data-tauri-drag-region="deep"]')).not.toBeNull();
+  });
+
+  it("shows how many subagents are working next to the state", () => {
+    const session = makeSession({ status: "working", subagents: 3, since: NOW });
+    const { container } = render(Header, { session, now: NOW });
+    expect(container.querySelector(".state")!.textContent).toBe("Working · 0 s");
+    expect(container.querySelector(".subagents")!.textContent).toBe("3 subagents working");
   });
 
   it("shows only the project without a branch, and the tag of a foreign session", () => {

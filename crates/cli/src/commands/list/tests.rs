@@ -71,7 +71,13 @@ fn list_write_failure_is_reported_in_the_exit_code() {
     let mut err = Vec::new();
     for list in [&["list"][..], &["list", "--json"][..]] {
         assert_eq!(
-            run(&args(list), &ctx(Some(home.path())), &mut Broken, &mut err),
+            run(
+                &args(list),
+                &ctx(Some(home.path())),
+                &mut std::io::empty(),
+                &mut Broken,
+                &mut err
+            ),
             ExitCode::FAILURE
         );
     }

@@ -1,4 +1,4 @@
-// Tests for a session row: content, tag, doing line, selection, waiting glow, click.
+// Tests for a session row: content, tag, doing line, subagent count, selection, waiting glow, click.
 import { fireEvent, render, screen } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
 import SessionRow from "./SessionRow.svelte";
@@ -24,6 +24,7 @@ describe("SessionRow", () => {
     expect(button.getAttribute("aria-current")).toBeNull();
     expect(button.querySelector(".tag")).toBeNull();
     expect(button.querySelector(".doing")).toBeNull();
+    expect(button.querySelector(".subagents")).toBeNull();
   });
 
   it("calls onselect with its id", async () => {
@@ -44,6 +45,22 @@ describe("SessionRow", () => {
       doing: { tool: "Bash", detail: "npm run build" },
     });
     expect(button.querySelector(".doing")!.textContent).toBe("Bash: npm run build");
+  });
+
+  it("shows the working subagents on their own line, below the doing line", () => {
+    const { button } = renderRow({
+      status: "working",
+      doing: { tool: "Task", detail: "review the parser" },
+      subagents: 2,
+    });
+    const lines = [...button.querySelectorAll(".doing, .subagents")].map((e) => e.textContent);
+    expect(lines).toEqual(["Task: review the parser", "2 subagents working"]);
+  });
+
+  it("shows a single working subagent without a doing line", () => {
+    const { button } = renderRow({ status: "working", subagents: 1 });
+    expect(button.querySelector(".doing")).toBeNull();
+    expect(button.querySelector(".subagents")!.textContent).toBe("1 subagent working");
   });
 
   it("shows the tag of a session Pult does not own", () => {

@@ -1,8 +1,9 @@
-<!-- Session header above the terminal: title, state in words (error text in its tooltip), project and branch, tags, actions. It is a window drag region. -->
+<!-- Session header above the terminal: title, state in words (error text in its tooltip), working subagents, project and branch, tags, actions. It is a window drag region. -->
 <script lang="ts">
   import SessionTags from "../shared/SessionTags.svelte";
   import { sessionLampVariant } from "../../lib/sessions/model/lamp";
   import { shownBranch, stateLabel, type Session } from "../../lib/sessions/model/session";
+  import { subagentsText } from "../../lib/sessions/model/subagents";
   import { relativeTime } from "../../lib/ui/time";
 
   let {
@@ -21,6 +22,7 @@
   const branch = $derived(shownBranch(session));
   const where = $derived(branch ? `${session.project}, branch ${branch}` : session.project);
   const state = $derived(`${stateLabel(session)} · ${relativeTime(session.since, now)}`);
+  const subagents = $derived(subagentsText(session.subagents));
   const unavailable = "Not available yet";
 </script>
 
@@ -38,6 +40,9 @@
         class={`state numeric state--${sessionLampVariant(session)}`}
         title={session.error ?? undefined}>{state}</span
       >
+      {#if subagents}
+        <span class="subagents">{subagents}</span>
+      {/if}
       <span>{where}</span>
       <SessionTags {session} />
     </p>

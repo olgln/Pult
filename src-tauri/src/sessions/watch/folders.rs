@@ -1,6 +1,7 @@
-//! The `notify` watcher on the registry and history folders: watching the folders that
-//! exist, picking up missing ones later, dropping ones that disappeared. Errors are logged,
-//! never fatal.
+//! The `notify` watcher on the registry, history and hook-state folders: watching the
+//! folders that exist, picking up missing ones later (the state folder usually appears only
+//! when the first hook fires), dropping ones that disappeared. Errors are logged, never
+//! fatal.
 
 use std::path::PathBuf;
 use std::sync::mpsc::Sender;
@@ -13,13 +14,13 @@ use pult_core::sessions::Paths;
 use super::Wake;
 use super::filter::Filter;
 
-/// The `notify` watcher and which of the two folders it watches.
+/// The `notify` watcher and which of the three folders it watches.
 pub struct FolderWatch {
     watcher: Option<RecommendedWatcher>,
     filter: Arc<Mutex<Filter>>,
     wake: Sender<Wake>,
     /// The folder, how to watch it, whether it is watched now.
-    folders: [(PathBuf, RecursiveMode, bool); 2],
+    folders: [(PathBuf, RecursiveMode, bool); 3],
 }
 
 impl FolderWatch {
@@ -36,13 +37,14 @@ impl FolderWatch {
                     false,
                 ),
                 (paths.projects_dir.clone(), RecursiveMode::Recursive, false),
+                (paths.state_dir.clone(), RecursiveMode::NonRecursive, false),
             ],
         };
         watch.ensure();
         watch
     }
 
-    /// How many of the two folders are watched.
+    /// How many of the three folders (registry, history, hook state) are watched.
     pub fn watching(&self) -> usize {
         self.folders.iter().filter(|(_, _, on)| *on).count()
     }

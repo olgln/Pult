@@ -3,7 +3,14 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App.svelte";
 import { appVersion } from "./lib/backend/app";
-import { newSession, openSession, watchSessions, type Opened } from "./lib/backend/sessions";
+import { notify } from "./lib/backend/notify";
+import {
+  markSeen,
+  newSession,
+  openSession,
+  watchSessions,
+  type Opened,
+} from "./lib/backend/sessions";
 import { NOW, fakeWatch, makeSession, stoppedSession } from "./testing/session";
 import type { fakeDeps } from "./testing/terminal";
 
@@ -12,8 +19,10 @@ vi.mock("./lib/backend/sessions", () => ({
   watchSessions: vi.fn(),
   openSession: vi.fn(),
   newSession: vi.fn(),
+  markSeen: vi.fn(),
 }));
 vi.mock("./lib/backend/folder", () => ({ pickFolder: vi.fn() }));
+vi.mock("./lib/backend/notify", () => ({ notify: vi.fn() }));
 // jsdom cannot run xterm.js: the terminal pane gets fakes, reachable from the tests.
 const terminals = vi.hoisted(() => ({ fake: null as ReturnType<typeof fakeDeps> | null }));
 vi.mock("./lib/terminal/defaults", async () => {
@@ -65,6 +74,10 @@ beforeEach(() => {
     tmuxSession: "pult-new",
     started: true,
   });
+  vi.mocked(markSeen).mockReset();
+  vi.mocked(markSeen).mockResolvedValue();
+  vi.mocked(notify).mockReset();
+  vi.mocked(notify).mockResolvedValue();
 });
 
 afterEach(() => {
@@ -185,6 +198,19 @@ describe("App", () => {
     await fireEvent.click(await screen.findByRole("button", { name: "Reconnect" }));
     await waitFor(() => expect(pane().dataset.state).toBe("ready"));
     expect(vi.mocked(openSession).mock.calls).toEqual([["rate"], ["flaky"], ["flaky"]]);
+  });
+
+  it("reports a viewed finished turn and notifies when a session starts waiting", async () => {
+    render(App);
+    backend.push(list(NOW));
+    await fireEvent.click(await screen.findByRole("button", { name: /Fix the flaky login test/ }));
+    expect(markSeen).toHaveBeenCalledExactlyOnceWith("flaky");
+    expect(notify).not.toHaveBeenCalled();
+    const asking = makeSession({ id: "new", title: "Pick a name", status: "needs_you" });
+    backend.push([...list(NOW), asking]);
+    await waitFor(() =>
+      expect(notify).toHaveBeenCalledExactlyOnceWith("Pick a name", "Needs you · acme-api"),
+    );
   });
 
   it("keeps the selection by id when the list refreshes", async () => {

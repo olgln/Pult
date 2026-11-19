@@ -8,8 +8,14 @@
 //!
 //! [`SessionFeed::open`] runs an open request with the same [`Snapshotter`] under the same
 //! lock, so there is one index, and two open requests never run their checks at once.
+//!
+//! [`SessionFeed::mark_seen`] notes that the user looked at a finished turn and, as the seen
+//! file is not watched, sends the changed list itself; [`SessionFeed::cleanup`] removes old
+//! hook records. Both run under the same lock, so the seen file has one writer at a time.
 
+use std::io;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use pult_core::launch::{Launcher, Opened};
 use pult_core::processes::SystemProcesses;
@@ -47,6 +53,16 @@ impl Inner {
 
     fn snapshot(&mut self, paths: &Paths) -> Vec<Session> {
         self.snapshotter(paths).snapshot(&SystemProcesses)
+    }
+
+    /// Takes a snapshot and sends it if it differs from the last list sent. Without a
+    /// subscriber nothing is read. Returns whether a list was sent.
+    fn refresh(&mut self, paths: &Paths) -> bool {
+        if self.subscriber.is_none() {
+            return false;
+        }
+        let list = self.snapshot(paths);
+        should_send(self.last_sent.as_deref(), &list) && self.send(list)
     }
 
     /// Sends `list` to the subscriber and remembers it; drops a subscriber that is gone.
@@ -99,12 +115,26 @@ impl SessionFeed {
     /// Takes a snapshot and sends it if it differs from the last list sent. Without a
     /// subscriber nothing is read. Returns whether a list was sent.
     pub fn refresh(&self) -> bool {
+        self.lock().refresh(&self.paths)
+    }
+
+    /// Notes that the user has seen conversation `id` now (a finished turn shows as idle)
+    /// and, when that changed the seen file, sends the changed list at once.
+    pub fn mark_seen(&self, id: &str) -> io::Result<()> {
         let mut inner = self.lock();
-        if inner.subscriber.is_none() {
-            return false;
+        if inner.snapshotter(&self.paths).mark_seen(id, now_ms())? {
+            inner.refresh(&self.paths);
         }
-        let list = inner.snapshot(&self.paths);
-        should_send(inner.last_sent.as_deref(), &list) && inner.send(list)
+        Ok(())
+    }
+
+    /// Removes old hook records (see `Snapshotter::cleanup`); logs and returns how many.
+    pub fn cleanup(&self) -> usize {
+        let removed = self.lock().snapshotter(&self.paths).cleanup(now_ms());
+        if removed > 0 {
+            pult_core::log::log(format!("sessions: {removed} old hook record(s) removed"));
+        }
+        removed
     }
 
     /// Opens conversation `id` with `launcher` (see `pult_core::launch`), checking it
@@ -117,4 +147,11 @@ impl SessionFeed {
     fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
         self.inner.lock().unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+/// The system clock in milliseconds since the Unix epoch; 0 before 1970.
+pub fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_millis() as u64)
 }

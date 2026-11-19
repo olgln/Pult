@@ -7,10 +7,11 @@ use std::path::{Path, PathBuf};
 
 use super::super::opened::{attach, unknown};
 use super::env::{Env, ID_A, ID_B, entry, is_unknown, running, started};
+use crate::hooks::state::HookStatus;
 use crate::launch::{CLAUDE_NOT_FOUND, ElsewhereReason, Launcher, OpenAction, Opened};
 use crate::processes::{ProcessStart, ProcessTable};
 use crate::sessions::Snapshotter;
-use crate::testing::{FakeProcesses, session_name as name};
+use crate::testing::{FakeProcesses, hook_record, session_name as name};
 use crate::tmux::Tmux;
 
 #[test]
@@ -82,6 +83,24 @@ fn an_uncertain_or_conflicting_session_starts_nothing() {
         assert!(is_unknown(&opened), "{id}: {opened:?}");
     }
     assert!(env.sessions().is_empty());
+    env.finish();
+}
+
+#[test]
+fn a_session_with_a_fresh_hook_record_but_no_registry_entry_starts_nothing() {
+    let mut env = Env::new();
+    env.history(ID_A, &env.project());
+    // A `claude` that started a moment ago: its hook ran, the registry does not know it yet.
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64;
+    env.home
+        .add_hook_state(&hook_record(ID_A, HookStatus::Idle, now));
+    let opened = env.open(ID_A, &running(&[]));
+    assert!(is_unknown(&opened), "{opened:?}");
+    assert!(env.sessions().is_empty());
+    assert!(env.stand_in.runs().is_empty());
     env.finish();
 }
 

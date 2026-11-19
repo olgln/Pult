@@ -1,0 +1,1 @@
+{"session_id": "00000000-0000-4000-8000-00000000c0de", "transcript_path": "/work/demo/.transcripts/demo.jsonl", "cwd": "/work/demo", "hook_event_name": "PreToolUse", "tool_name": "Edit", "tool_input": {"file_path": "/work/demo/src/main.rs", "old_string": "SECRET-OLD", "new_string": "SECRET-NEW"}}

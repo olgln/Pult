@@ -36,6 +36,7 @@ fn not_running() -> Session {
         place: None,
         doing: None,
         error: None,
+        subagents: 0,
         liveness: SessionLiveness::NotRunning,
         conflict: false,
         pids: vec![],

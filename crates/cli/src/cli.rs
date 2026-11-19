@@ -5,6 +5,8 @@ use std::fmt;
 use std::io::{self, Write};
 use std::process::ExitCode;
 
+use pult_core::hooks::settings::Action;
+
 /// Exit code for a command line that could not be understood.
 pub const EXIT_USAGE: u8 = 2;
 
@@ -17,6 +19,21 @@ pub enum Command {
     List {
         json: bool,
     },
+    /// Handle one Claude Code hook event from stdin (`pult hook`).
+    Hook,
+    /// Show or change Pult's hooks in Claude Code's settings (`pult hooks ...`).
+    Hooks(Hooks),
+}
+
+/// What `pult hooks` is asked to do.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Hooks {
+    Status,
+    /// Install or uninstall; a dry run unless `yes` is set.
+    Change {
+        action: Action,
+        yes: bool,
+    },
 }
 
 /// A command line that could not be understood.
@@ -24,6 +41,8 @@ pub enum Command {
 pub enum ArgError {
     Unknown(String),
     TooMany,
+    /// A sub-command is needed; the text says which ones there are.
+    Missing(&'static str),
 }
 
 impl fmt::Display for ArgError {
@@ -31,6 +50,7 @@ impl fmt::Display for ArgError {
         match self {
             ArgError::Unknown(arg) => write!(f, "unknown argument '{arg}'"),
             ArgError::TooMany => write!(f, "too many arguments"),
+            ArgError::Missing(what) => write!(f, "missing {what}"),
         }
     }
 }
@@ -39,17 +59,51 @@ impl fmt::Display for ArgError {
 pub fn parse_args(args: &[String]) -> Result<Command, ArgError> {
     match args {
         [] => Ok(Command::Help),
-        [first, rest @ ..] if first == "list" => match rest {
-            [] => Ok(Command::List { json: false }),
-            [flag] if flag == "--json" => Ok(Command::List { json: true }),
-            [other] => Err(ArgError::Unknown(other.to_string())),
-            _ => Err(ArgError::TooMany),
-        },
+        [first, rest @ ..] if first == "list" => Ok(Command::List {
+            json: optional_flag(rest, "--json")?,
+        }),
+        // Claude Code may pass anything after `hook`; the handler never complains.
+        [first, ..] if first == "hook" => Ok(Command::Hook),
+        [first, rest @ ..] if first == "hooks" => parse_hooks(rest).map(Command::Hooks),
         [arg] => match arg.as_str() {
             "-h" | "--help" | "help" => Ok(Command::Help),
             "-V" | "--version" | "version" => Ok(Command::Version),
             other => Err(ArgError::Unknown(other.to_string())),
         },
+        _ => Err(ArgError::TooMany),
+    }
+}
+
+/// Parses what follows `pult hooks`.
+fn parse_hooks(args: &[String]) -> Result<Hooks, ArgError> {
+    let [sub, rest @ ..] = args else {
+        return Err(ArgError::Missing(HOOKS_SUBCOMMANDS));
+    };
+    let action = match sub.as_str() {
+        "status" => return no_more(rest).map(|()| Hooks::Status),
+        "install" => Action::Install,
+        "uninstall" => Action::Uninstall,
+        other => return Err(ArgError::Unknown(other.to_string())),
+    };
+    let yes = optional_flag(rest, "--yes")?;
+    Ok(Hooks::Change { action, yes })
+}
+
+const HOOKS_SUBCOMMANDS: &str = "sub-command: status, install or uninstall";
+
+/// Whether `rest` is the flag `name` alone (`true`) or nothing (`false`).
+fn optional_flag(rest: &[String], name: &str) -> Result<bool, ArgError> {
+    match rest {
+        [flag] if flag == name => Ok(true),
+        _ => no_more(rest).map(|()| false),
+    }
+}
+
+/// Accepts no further arguments.
+fn no_more(rest: &[String]) -> Result<(), ArgError> {
+    match rest {
+        [] => Ok(()),
+        [other] => Err(ArgError::Unknown(other.to_string())),
         _ => Err(ArgError::TooMany),
     }
 }

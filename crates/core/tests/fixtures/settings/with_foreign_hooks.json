@@ -1,0 +1,76 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./.env)",
+      "Bash(rm -rf *)"
+    ],
+    "allow": [
+      "Bash(git status)"
+    ],
+    "defaultMode": "default"
+  },
+  "model": "example-model",
+  "env": {
+    "ZETA": "1",
+    "ALPHA": "2"
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/hooks/some-guard.sh",
+            "timeout": 10,
+            "onFailure": "block"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "afplay -v 0.7 /System/Library/Sounds/Glass.aiff",
+            "timeout": 10,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PreCompact": [],
+    "Notification": [
+      {
+        "matcher": "idle",
+        "hooks": []
+      }
+    ]
+  },
+  "statusLine": {
+    "type": "command",
+    "command": "~/.claude/statusline.sh",
+    "padding": 0
+  },
+  "enabledPlugins": {
+    "demo-plugin@demo-market": true,
+    "another@demo-market": false
+  },
+  "cleanupPeriodDays": 30,
+  "alwaysThinkingEnabled": false,
+  "nested": {
+    "list": [
+      1,
+      [
+        2,
+        3
+      ],
+      {
+        "z": null,
+        "a": "x"
+      }
+    ],
+    "empty": {}
+  }
+}

@@ -115,6 +115,9 @@ pub struct Session {
     pub tmux_session: Option<String>,
     /// The kind of the process the row describes.
     pub kind: Option<ProcessKind>,
+    /// The user archived it in Pult (`<home>/.pult/sessions.json`): the CLI picker leaves it
+    /// out and the app lists it apart. Says nothing about whether a process runs it.
+    pub archived: bool,
 }
 
 #[cfg(test)]

@@ -144,3 +144,21 @@ fn the_order_does_not_depend_on_the_input_order() {
     assert_eq!(here, ["n", "w", "s2", "s1"]);
     assert_eq!(others, ["o", "o2"]);
 }
+
+#[test]
+fn archived_rows_are_left_out() {
+    let archived = |row: Session| Session {
+        archived: true,
+        ..row
+    };
+    let rows = vec![
+        archived(running("a", HERE, Status::NeedsYou, "A")),
+        stopped("b", HERE, 2),
+        archived(stopped("c", "/home/dev/acme-web", 3)),
+        archived(session_row("d")),
+        session_row("e"),
+    ];
+    let order = pick_order(&rows, Path::new(HERE));
+    assert_eq!(ids(&order.here), ["b"]);
+    assert_eq!(ids(&order.others), ["e"]);
+}

@@ -45,6 +45,7 @@ fn not_running() -> Session {
         pids: vec![],
         tmux_session: None,
         kind: None,
+        archived: false,
     }
 }
 

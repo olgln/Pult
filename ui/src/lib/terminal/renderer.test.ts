@@ -1,4 +1,4 @@
-// Tests for the renderer choice: WebGL when it loads, DOM when it fails, disposal on context loss.
+// Tests for the renderer choice: WebGL when it loads, DOM when it fails, disposal on context loss, the DOM renderer when preferred.
 import { describe, expect, it, vi } from "vitest";
 import { loadRenderer, type WebglLike } from "./renderer";
 
@@ -36,5 +36,14 @@ describe("loadRenderer", () => {
     expect(loadRenderer({ loadAddon: vi.fn() }, () => {
       throw new Error("no context");
     })).toBe("dom");
+  });
+
+  it("keeps the DOM renderer without trying WebGL when that is preferred", () => {
+    const term = { loadAddon: vi.fn() };
+    const create = vi.fn(webgl);
+    expect(loadRenderer(term, create, "dom")).toBe("dom");
+    expect(create).not.toHaveBeenCalled();
+    expect(term.loadAddon).not.toHaveBeenCalled();
+    expect(loadRenderer(term, create, "webgl")).toBe("webgl");
   });
 });

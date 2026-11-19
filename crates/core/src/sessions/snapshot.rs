@@ -1,18 +1,22 @@
 //! One call that turns the real sources into the session list: the history index (kept in
 //! its cache), the registry of running processes with the liveness of each entry, the tmux
-//! session list, and the hook records with what the user has seen, merged by [`resolve`].
+//! session list, the hook records with what the user has seen, and the user's labels, merged
+//! by [`resolve`].
 //!
 //! A snapshot never fails as a whole. A source that cannot be read gives nothing (or, for
 //! the index, what it held before) and the reason is logged. The only file a snapshot ever
 //! writes is the index cache, and only when the refresh changed something; Claude Code's
 //! folders are only read. Pult's own hook files are written only by
-//! [`Snapshotter::mark_seen`] and [`Snapshotter::cleanup`].
+//! [`Snapshotter::mark_seen`] and [`Snapshotter::cleanup`], its labels file only by
+//! [`Snapshotter::rename`] and [`Snapshotter::set_archived`] (all in `edit`).
+
+mod edit;
 
 use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use super::labels::Labels;
 use super::model::Session;
 use super::resolve::{Sources, resolve};
 use crate::history::{Index, RefreshStats};
@@ -34,6 +38,8 @@ pub struct Paths {
     pub state_dir: PathBuf,
     /// Which finished turns the user has seen, `<home>/.pult/seen.json`.
     pub seen_file: PathBuf,
+    /// The titles and archive the user keeps in Pult, `<home>/.pult/sessions.json`.
+    pub labels_file: PathBuf,
 }
 
 impl Paths {
@@ -47,6 +53,7 @@ impl Paths {
             cache_file: pult.join("cache").join("index.json"),
             state_dir: pult.join("state"),
             seen_file: pult.join("seen.json"),
+            labels_file: pult.join("sessions.json"),
         }
     }
 }
@@ -101,25 +108,16 @@ impl Snapshotter {
         let tmux = self.tmux_sessions();
         let hooks = store::read_dir(&self.paths.state_dir);
         let seen = Seen::load(&self.paths.seen_file);
+        let labels = Labels::load(&self.paths.labels_file);
         resolve(&Sources {
             history: self.index.sessions(),
             registry: &registry,
             tmux: &tmux,
             hooks: &hooks,
             seen: &seen,
+            labels: &labels,
             now_ms,
         })
-    }
-
-    /// Notes that the user looked at conversation `id` at `now_ms`, so a turn that finished
-    /// before then shows as idle, not done. Returns whether the seen file changed (it is
-    /// written only then).
-    pub fn mark_seen(&self, id: &str, now_ms: u64) -> io::Result<bool> {
-        let mut seen = Seen::load(&self.paths.seen_file);
-        if !seen.mark(id, now_ms) {
-            return Ok(false);
-        }
-        seen.save(&self.paths.seen_file).map(|()| true)
     }
 
     /// Removes old hook records ([`store::cleanup`]) and forgets the seen times of

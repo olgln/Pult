@@ -1,4 +1,4 @@
-// Session calls into the Rust side: the `watch_sessions` list stream, `session_open`, `session_new` and `session_seen`.
+// Session calls into the Rust side: the `watch_sessions` list stream, `session_open`, `session_new`, `session_seen`, `session_rename` and `session_archive`.
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type { Session } from "../sessions/model/session";
 
@@ -47,4 +47,20 @@ export function newSession(cwd: string, extra: readonly string[]): Promise<Opene
  */
 export function markSeen(id: string): Promise<void> {
   return invoke<void>("session_seen", { id });
+}
+
+/**
+ * Gives session `id` the title `title` in Pult; an empty title restores the automatic one.
+ * The backend then sends the changed list. Rejects with a message when it could not be saved.
+ */
+export function renameSession(id: string, title: string): Promise<void> {
+  return invoke<void>("session_rename", { id, title });
+}
+
+/**
+ * Archives session `id` (`archived`) or restores it. The backend then sends the changed
+ * list. Rejects with a message when it could not be saved.
+ */
+export function archiveSession(id: string, archived: boolean): Promise<void> {
+  return invoke<void>("session_archive", { id, archived });
 }

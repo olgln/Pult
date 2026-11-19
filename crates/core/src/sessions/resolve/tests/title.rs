@@ -42,3 +42,33 @@ fn title_priority() {
     let nothing = with(None, None, None);
     assert_eq!(title(nothing, named(None), Liveness::Alive), UNTITLED);
 }
+
+#[test]
+fn the_users_title_and_archive_come_from_the_labels() {
+    let mut h = history(ID_A);
+    h.meta.custom_title = Some("Custom".to_string());
+    let mut e = entry(10, Some(ID_A));
+    e.name = Some("Name".to_string());
+    let mut labels = Labels::default();
+    labels.rename(ID_A, "Mine");
+    labels.set_archived(ID_A, true);
+    labels.rename(ID_B, "Other");
+    let rows = resolve(&Sources {
+        history: &[h, history(ID_C)],
+        registry: &[(e, Liveness::Alive)],
+        tmux: &[],
+        hooks: &[],
+        seen: &Seen::default(),
+        labels: &labels,
+        now_ms: T0,
+    });
+    assert_eq!(rows.len(), 2, "a label alone never makes a row");
+    let find = |id: &str| rows.iter().find(|r| r.id == id).unwrap();
+    let (a, c) = (find(ID_A), find(ID_C));
+    assert_eq!(
+        (a.id.as_str(), a.title.as_str(), a.archived),
+        (ID_A, "Mine", true)
+    );
+    assert_eq!(c.title, "Fix the login flow");
+    assert!(!c.archived);
+}

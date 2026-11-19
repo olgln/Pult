@@ -23,6 +23,7 @@ export function makeSession(overrides: Partial<Session> = {}): Session {
     pids: [4242],
     tmuxSession: "pult-acme-api",
     kind: "interactive",
+    archived: false,
     ...overrides,
   };
 }

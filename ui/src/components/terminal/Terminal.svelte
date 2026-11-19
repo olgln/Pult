@@ -2,8 +2,9 @@
 <script lang="ts">
   import "@xterm/xterm/css/xterm.css";
   import { untrack } from "svelte";
+  import { DEFAULT_PREFS } from "../../lib/backend/prefs";
   import { defaultDeps } from "../../lib/terminal/defaults";
-  import type { TerminalDeps, TerminalState } from "../../lib/terminal/deps";
+  import type { TerminalDeps, TerminalPrefs, TerminalState } from "../../lib/terminal/deps";
   import { mountTerminal, type MountedTerminal } from "../../lib/terminal/mount";
   import { statusNote } from "../../lib/terminal/status";
 
@@ -12,6 +13,7 @@
     active = true,
     onended,
     onreconnect,
+    prefs = DEFAULT_PREFS,
     deps = defaultDeps,
   }: {
     /** The tmux session to attach to; fixed for the life of the component. */
@@ -22,6 +24,8 @@
     onended?: () => void;
     /** "Reconnect" and "Try again" call this when given; otherwise the terminal reattaches. */
     onreconnect?: () => void;
+    /** Option as Meta applies at once; the renderer when the terminal (re)connects. */
+    prefs?: TerminalPrefs;
     /** Tests replace xterm.js and the backend here. */
     deps?: (onState: (state: TerminalState) => void) => TerminalDeps;
   } = $props();
@@ -42,7 +46,7 @@
     status = { kind: "connecting" };
     const make = untrack(() => deps);
     const target = untrack(() => tmuxSession);
-    const terminal = mountTerminal(host, target, make(onState));
+    const terminal = mountTerminal(host, target, make(onState), () => prefs);
     mounted = terminal;
     return () => terminal.dispose();
   }
@@ -50,6 +54,12 @@
   // Shown again after being hidden: fit the size it may have missed and take the keyboard.
   $effect(() => {
     if (active) untrack(() => mounted?.show());
+  });
+
+  // The "Option key is Meta" setting reaches the open terminal too.
+  $effect(() => {
+    const on = prefs.optionIsMeta;
+    untrack(() => mounted?.setOptionIsMeta(on));
   });
 
   function reconnect() {
@@ -63,6 +73,7 @@
   aria-label="Terminal"
   data-state={status.kind}
   data-tmux-session={tmuxSession}
+  data-terminal-shown={active ? "" : undefined}
   style:display={active ? undefined : "none"}
 >
   {#key attempt}

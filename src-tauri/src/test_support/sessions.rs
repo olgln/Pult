@@ -25,12 +25,14 @@ impl Lists {
         self.last().into_iter().map(|s| s.id).collect()
     }
 
+    /// Row `id` of the last list.
+    pub fn row(&self, id: &str) -> Option<Session> {
+        self.last().into_iter().find(|s| s.id == id)
+    }
+
     /// The status of row `id` in the last list.
     pub fn status(&self, id: &str) -> Option<Status> {
-        self.last()
-            .into_iter()
-            .find(|s| s.id == id)
-            .map(|s| s.status)
+        self.row(id).map(|s| s.status)
     }
 
     pub fn push(&self, list: Vec<Session>) {

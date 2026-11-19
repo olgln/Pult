@@ -1,4 +1,4 @@
-// Orders the session list: the "Needs you" block on top, then one group per project.
+// Orders the session list: the "Needs you" block on top, then one group per project; which session wants the user next.
 import { runState, waitsForYou, type RunState, type Session } from "../model/session";
 
 export interface ProjectGroup {
@@ -57,4 +57,15 @@ export function sidebarSections(sessions: readonly Session[]): SidebarSections {
 /** The session the window opens on: the one that has waited longest, if any. */
 export function longestWaiting(sessions: readonly Session[]): Session | null {
   return needsYou(sessions)[0] ?? null;
+}
+
+/**
+ * Where ⌘0 jumps: the session that has waited longest; when none waits, the live session
+ * whose unseen finished turn (`done`) is the oldest; otherwise none.
+ */
+export function nextForYou(sessions: readonly Session[]): Session | null {
+  const done = sessions
+    .filter((s) => s.status === "done" && runState(s) === "live")
+    .sort((a, b) => a.since - b.since);
+  return longestWaiting(sessions) ?? done[0] ?? null;
 }

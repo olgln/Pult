@@ -1,5 +1,6 @@
-<!-- One session in the list: lamp, title, tags and time; for a working session, the "doing" line and the subagent count below. -->
+<!-- One session in the list (dimmed when archived): lamp, title, tags and time (or its ⌘-digit while ⌘ is held); for a working session, the "doing" line and the subagent count below. -->
 <script lang="ts">
+  import Kbd from "../shared/Kbd.svelte";
   import Lamp from "../shared/Lamp.svelte";
   import SessionTags from "../shared/SessionTags.svelte";
   import { glowLevel } from "../../lib/sessions/model/lamp";
@@ -12,11 +13,17 @@
     now,
     selected,
     onselect,
+    digit = null,
+    hint = false,
   }: {
     session: Session;
     now: number;
     selected: boolean;
     onselect: (id: string) => void;
+    /** ⌘ + this digit selects the row (1 … 9), or null. */
+    digit?: number | null;
+    /** Shows the digit in place of the time (while ⌘ is held). */
+    hint?: boolean;
   } = $props();
 
   const run = $derived(runState(session));
@@ -31,7 +38,9 @@
   class:waiting={waitsForYou(session)}
   class:off={run === "stopped"}
   class:unknown={run === "unknown"}
+  class:archived={session.archived}
   aria-current={selected ? "true" : undefined}
+  aria-keyshortcuts={digit === null ? undefined : `Meta+${digit}`}
   onclick={() => onselect(session.id)}
 >
   <span class="lamp-cell">
@@ -40,9 +49,15 @@
   <span class="name ellipsis">{session.title}</span>
   <span class="trail">
     <SessionTags {session} />
-    <time class="time numeric" datetime={new Date(session.since).toISOString()}
-      >{relativeTime(session.since, now)}</time
-    >
+    <!-- The time and the hint share one cell, so showing the hint moves nothing. -->
+    <span class="when" class:hint={hint && digit !== null}>
+      <time class="time numeric" datetime={new Date(session.since).toISOString()}
+        >{relativeTime(session.since, now)}</time
+      >
+      {#if digit !== null}
+        <Kbd keys={`⌘${digit}`} />
+      {/if}
+    </span>
   </span>
   {#if session.doing}
     <span class="doing ellipsis"><b>{`${session.doing.tool}:`}</b>{` ${session.doing.detail}`}</span>
@@ -65,6 +80,10 @@
 
   .row:hover {
     background: var(--color-hover);
+  }
+
+  .row.archived {
+    opacity: 0.6;
   }
 
   .row.selected {
@@ -95,6 +114,24 @@
     display: flex;
     align-items: center;
     gap: 6px;
+  }
+
+  .when {
+    display: grid;
+    justify-items: end;
+  }
+
+  .when > :global(*) {
+    grid-area: 1 / 1;
+  }
+
+  .when > :global(kbd),
+  .when.hint > .time {
+    visibility: hidden;
+  }
+
+  .when.hint > :global(kbd) {
+    visibility: visible;
   }
 
   .time {

@@ -1,18 +1,9 @@
-<!-- The "New session" button at the foot of the sidebar; ⌘N presses it. Disabled until a handler is given. -->
+<!-- The "New session" button at the foot of the sidebar, with its ⌘N hint (the shortcut is wired in `App.svelte`). Disabled until a handler is given. -->
 <script lang="ts">
   import Kbd from "../shared/Kbd.svelte";
-  import { isCommand } from "../../lib/ui/shortcuts";
 
   let { onnew }: { onnew?: () => void } = $props();
-
-  function onkeydown(event: KeyboardEvent) {
-    if (!onnew || !isCommand(event, "n")) return;
-    event.preventDefault();
-    onnew();
-  }
 </script>
-
-<svelte:window {onkeydown} />
 
 <button
   type="button"

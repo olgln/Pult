@@ -48,7 +48,8 @@ function positive(text: string): number | null {
   return Number.isFinite(value) && value > 0 ? value : null;
 }
 
-export function terminalOptions(read: TokenReader): ITerminalOptions {
+/** `optionIsMeta`: the "Option key is Meta in the terminal" setting. */
+export function terminalOptions(read: TokenReader, optionIsMeta = true): ITerminalOptions {
   return {
     fontFamily: read("--font-mono").trim() || "monospace",
     fontSize: positive(read("--text-md")) ?? DEFAULT_FONT_SIZE,
@@ -56,7 +57,7 @@ export function terminalOptions(read: TokenReader): ITerminalOptions {
     theme: terminalTheme(read),
     // Option is Meta: Option+Enter, Option+arrows, Option+letter reach Claude Code and tmux
     // as ESC-prefixed keys. The cost: Option no longer types special characters here.
-    macOptionIsMeta: true,
+    macOptionIsMeta: optionIsMeta,
     // tmux has the mouse (`mouse on`): a plain drag selects in tmux (copied with pbcopy on
     // release) or in Claude Code. Option-drag selects in xterm.js instead, copied with ⌘C.
     macOptionClickForcesSelection: true,

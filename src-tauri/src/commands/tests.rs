@@ -1,6 +1,6 @@
-//! Tests of the invoke commands, one file per command group, plus `ipc` (every command
-//! through Tauri's real IPC path) and `setup` (a private tmux server, a temp home and a
-//! stand-in `claude` behind a mock window). Command and argument names are the ones the UI
+//! Tests of the invoke commands, one file per command group (`labels`: rename and
+//! archive), plus `ipc` (every command through Tauri's real IPC path) and `setup` (a private
+//! tmux server, a temp home and a stand-in `claude` behind a mock window). Command and argument names are the ones the UI
 //! sends (`ui/src/lib/backend/terminal.ts`, `sessions.ts`, `app.ts`).
 //!
 //! Every test uses a private tmux server or none, a temp home and, where something is
@@ -25,6 +25,8 @@ use crate::test_support::TempHome;
 mod app;
 mod editor;
 mod ipc;
+mod labels;
+mod prefs;
 mod sessions;
 mod setup;
 mod terminal;

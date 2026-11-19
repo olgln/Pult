@@ -8,6 +8,7 @@
 //! - [`hooks`]: what Claude Code's hooks report (status files) and their registration.
 //! - [`history`]: what Claude Code's transcript files say, indexed and cached.
 //! - [`processes`]: Claude Code's registry of running processes and whether each is alive.
+//! - [`prefs`]: Pult's own preferences (`~/.pult/prefs.json`), not Claude Code's settings.
 //! - [`tmux`]: tmux through argument vectors; owned sessions, listing, attaching.
 //! - `atomic`: replacing a file so readers never see a part of it (crate-internal).
 //! - `time`: calendar arithmetic and the two time formats Pult reads (crate-internal).
@@ -23,6 +24,7 @@ pub mod history;
 pub mod hooks;
 pub mod launch;
 pub mod log;
+pub mod prefs;
 pub mod processes;
 pub mod sessions;
 #[cfg(any(test, feature = "testing"))]

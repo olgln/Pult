@@ -1,5 +1,5 @@
 //! Merges the sources Pult reads (the history index, the registry of running processes, the
-//! tmux session list and the hook records) into one row per conversation. Pure: no I/O; the
+//! tmux session list, the hook records and the user's labels) into one row per conversation. Pure: no I/O; the
 //! caller gives the time.
 //!
 //! A row is live only when a registry entry that passed [`crate::processes::is_alive`] claims
@@ -23,6 +23,7 @@ mod title;
 use std::cmp::Reverse;
 use std::collections::HashMap;
 
+use super::labels::Labels;
 use super::model::{Session, SessionLiveness};
 use crate::history::IndexedSession;
 use crate::hooks::state::{HookState, Seen};
@@ -49,6 +50,8 @@ pub struct Sources<'a> {
     pub hooks: &'a [HookState],
     /// Which finished turns the user has seen.
     pub seen: &'a Seen,
+    /// The titles and archive the user keeps in Pult.
+    pub labels: &'a Labels,
     /// The current time, milliseconds since the Unix epoch.
     pub now_ms: u64,
 }
@@ -115,7 +118,7 @@ fn build_row(
         .or_else(|| primary.and_then(|c| c.entry.cwd.clone()));
     Session {
         id: id.to_string(),
-        title: title::title(history, live_name),
+        title: title::title(sources.labels.title(id), history, live_name),
         project: names.name(cwd.as_deref(), history.map(|h| h.project_dir.as_str())),
         cwd,
         branch: history.and_then(|h| h.meta.git_branch.clone()),
@@ -130,6 +133,7 @@ fn build_row(
         pids: claims.iter().map(|c| c.entry.pid).collect(),
         tmux_session: located.and_then(|l| l.tmux_session),
         kind: primary.map(|c| process_kind(&c.entry.kind)),
+        archived: sources.labels.is_archived(id),
     }
 }
 

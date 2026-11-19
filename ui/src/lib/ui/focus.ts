@@ -1,4 +1,4 @@
-// Keeps keyboard focus inside a modal dialog: Tab and Shift+Tab wrap around its focusable elements.
+// Keyboard focus: kept inside a modal dialog (Tab and Shift+Tab wrap around), and handed back to the terminal on screen.
 
 const FOCUSABLE = "button, input, select, textarea, a[href], [tabindex]";
 
@@ -31,4 +31,17 @@ export function trapTab(event: KeyboardEvent, root: HTMLElement): void {
     event.preventDefault();
     first.focus();
   }
+}
+
+/** Marks the terminal on screen (`Terminal.svelte`); hidden pooled terminals lack it. */
+const SHOWN_TERMINAL = "data-terminal-shown";
+
+/**
+ * Gives the keyboard to the terminal on screen (xterm.js reads keys through its hidden
+ * textarea). False when no terminal is shown, or it is not open yet.
+ */
+export function focusTerminal(root: ParentNode = document): boolean {
+  const input = root.querySelector<HTMLElement>(`[${SHOWN_TERMINAL}] textarea`);
+  input?.focus();
+  return input !== null;
 }

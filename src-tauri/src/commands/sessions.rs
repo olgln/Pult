@@ -1,5 +1,5 @@
-//! Commands of the session list: the live list, opening or starting a session, and marking
-//! a finished turn as seen.
+//! Commands of the session list: the live list, opening or starting a session, marking a
+//! finished turn as seen, and the user's own title and archive.
 
 use std::path::Path;
 
@@ -48,5 +48,34 @@ pub fn session_seen(feed: State<'_, SessionFeed>, id: String) -> Result<(), Stri
     feed.mark_seen(&id).map_err(|err| {
         log(format!("sessions: cannot mark {id} as seen: {err}"));
         format!("cannot mark the session as seen: {err}")
+    })
+}
+
+/// The user's own title for conversation `id`, stored by Pult; a blank `title` restores the
+/// automatic one. The changed list is sent at once. `Err` (logged) on an invalid id or when
+/// the labels file cannot be written.
+#[tauri::command(async)]
+pub fn session_rename(
+    feed: State<'_, SessionFeed>,
+    id: String,
+    title: String,
+) -> Result<(), String> {
+    feed.rename(&id, &title).map_err(|err| {
+        log(format!("sessions: cannot rename {id}: {err}"));
+        format!("Cannot rename the session: {err}")
+    })
+}
+
+/// Hides conversation `id` in the archive (`archived`) or restores it. The changed list is
+/// sent at once. `Err` (logged) as `session_rename`.
+#[tauri::command(async)]
+pub fn session_archive(
+    feed: State<'_, SessionFeed>,
+    id: String,
+    archived: bool,
+) -> Result<(), String> {
+    feed.set_archived(&id, archived).map_err(|err| {
+        log(format!("sessions: cannot archive {id}: {err}"));
+        format!("Cannot archive the session: {err}")
     })
 }

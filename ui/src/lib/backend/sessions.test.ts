@@ -1,8 +1,16 @@
-// Tests for the session command wrappers against Tauri's IPC mock: watch_sessions, session_open, session_new, session_seen.
+// Tests for the session command wrappers against Tauri's IPC mock: watch_sessions, session_open, session_new, session_seen, session_rename, session_archive.
 import { Channel } from "@tauri-apps/api/core";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { markSeen, newSession, openSession, watchSessions, type Opened } from "./sessions";
+import {
+  archiveSession,
+  markSeen,
+  newSession,
+  openSession,
+  renameSession,
+  watchSessions,
+  type Opened,
+} from "./sessions";
 import type { Session } from "../sessions/model/session";
 import { makeSession } from "../../testing/session";
 
@@ -106,5 +114,51 @@ describe("markSeen", () => {
       throw "state store failed";
     });
     await expect(markSeen("s1")).rejects.toBe("state store failed");
+  });
+});
+
+describe("renameSession", () => {
+  it("invokes session_rename with the id and the title, also an empty one", async () => {
+    const calls: [string, unknown][] = [];
+    mockIPC((cmd, args) => {
+      calls.push([cmd, args]);
+      return null;
+    });
+    await expect(renameSession("s1", "Fix the login")).resolves.toBeNull();
+    await renameSession("s1", "");
+    expect(calls).toEqual([
+      ["session_rename", { id: "s1", title: "Fix the login" }],
+      ["session_rename", { id: "s1", title: "" }],
+    ]);
+  });
+
+  it("passes the backend's message through", async () => {
+    mockIPC(() => {
+      throw "Cannot rename the session: disk full";
+    });
+    await expect(renameSession("s1", "x")).rejects.toBe("Cannot rename the session: disk full");
+  });
+});
+
+describe("archiveSession", () => {
+  it("invokes session_archive with the id and the flag", async () => {
+    const calls: [string, unknown][] = [];
+    mockIPC((cmd, args) => {
+      calls.push([cmd, args]);
+      return null;
+    });
+    await expect(archiveSession("s1", true)).resolves.toBeNull();
+    await archiveSession("s1", false);
+    expect(calls).toEqual([
+      ["session_archive", { id: "s1", archived: true }],
+      ["session_archive", { id: "s1", archived: false }],
+    ]);
+  });
+
+  it("passes the backend's message through", async () => {
+    mockIPC(() => {
+      throw "Cannot archive the session: disk full";
+    });
+    await expect(archiveSession("s1", true)).rejects.toBe("Cannot archive the session: disk full");
   });
 });

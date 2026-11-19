@@ -1,14 +1,17 @@
-// Tests for the window shell with the backend mocked: layout, version, live list, selection, opening and starting sessions, Open in VS Code, clock.
+// Tests for the window shell with the backend mocked: layout, version, live list, selection, opening and starting sessions, Open in VS Code, rename, archive, shortcuts and their hints, clock, settings.
 import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App.svelte";
 import { appVersion } from "./lib/backend/app";
 import { openInEditor } from "./lib/backend/editor";
 import { notify } from "./lib/backend/notify";
+import { DEFAULT_PREFS, getPrefs, setPrefs } from "./lib/backend/prefs";
 import {
+  archiveSession,
   markSeen,
   newSession,
   openSession,
+  renameSession,
   watchSessions,
   type Opened,
 } from "./lib/backend/sessions";
@@ -21,10 +24,17 @@ vi.mock("./lib/backend/sessions", () => ({
   openSession: vi.fn(),
   newSession: vi.fn(),
   markSeen: vi.fn(),
+  renameSession: vi.fn(),
+  archiveSession: vi.fn(),
 }));
 vi.mock("./lib/backend/editor", () => ({ openInEditor: vi.fn() }));
 vi.mock("./lib/backend/folder", () => ({ pickFolder: vi.fn() }));
 vi.mock("./lib/backend/notify", () => ({ notify: vi.fn() }));
+vi.mock("./lib/backend/prefs", async (original) => ({
+  ...(await original<typeof import("./lib/backend/prefs")>()),
+  getPrefs: vi.fn(),
+  setPrefs: vi.fn(),
+}));
 // jsdom cannot run xterm.js: the terminal pane gets fakes, reachable from the tests.
 const terminals = vi.hoisted(() => ({ fake: null as ReturnType<typeof fakeDeps> | null }));
 vi.mock("./lib/terminal/defaults", async () => {
@@ -80,8 +90,16 @@ beforeEach(() => {
   vi.mocked(markSeen).mockResolvedValue();
   vi.mocked(notify).mockReset();
   vi.mocked(notify).mockResolvedValue();
+  vi.mocked(renameSession).mockReset();
+  vi.mocked(renameSession).mockResolvedValue();
+  vi.mocked(archiveSession).mockReset();
+  vi.mocked(archiveSession).mockResolvedValue();
   vi.mocked(openInEditor).mockReset();
   vi.mocked(openInEditor).mockResolvedValue({ copied: "pult attach 3" });
+  vi.mocked(getPrefs).mockReset();
+  vi.mocked(getPrefs).mockResolvedValue({ ...DEFAULT_PREFS });
+  vi.mocked(setPrefs).mockReset();
+  vi.mocked(setPrefs).mockImplementation((prefs) => Promise.resolve(prefs));
 });
 
 afterEach(() => {
@@ -230,6 +248,44 @@ describe("App", () => {
     expect(screen.queryByText(/^Opened in VS Code/)).toBeNull();
   });
 
+  it("renames the selected session in place, and shows why it failed", async () => {
+    render(App);
+    backend.push(list(NOW));
+    await waitFor(() => expect(title()).toBe("Raise the rate limit to 120"));
+    await fireEvent.dblClick(screen.getByRole("heading", { level: 1 }));
+    const field = screen.getByRole<HTMLInputElement>("textbox", { name: "Session title" });
+    field.value = "  Raise it to 200 ";
+    await fireEvent.keyDown(field, { key: "Enter" });
+    expect(renameSession).toHaveBeenCalledExactlyOnceWith("rate", "Raise it to 200");
+    vi.mocked(renameSession).mockRejectedValueOnce("Cannot rename the session: disk full");
+    await fireEvent.click(screen.getByRole("button", { name: "Rename" }));
+    await fireEvent.keyDown(screen.getByRole("textbox", { name: "Session title" }), { key: "Enter" });
+    expect(renameSession).toHaveBeenCalledTimes(1); // unchanged: nothing sent
+    await fireEvent.click(screen.getByRole("button", { name: "Rename" }));
+    const again = screen.getByRole<HTMLInputElement>("textbox", { name: "Session title" });
+    again.value = "";
+    await fireEvent.keyDown(again, { key: "Enter" });
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe("Cannot rename the session: disk full");
+    expect(vi.mocked(renameSession).mock.calls.at(-1)).toEqual(["rate", ""]);
+  });
+
+  it("archives a stopped session, empties the pane, and shows it again on request", async () => {
+    render(App);
+    backend.push(list(NOW));
+    await fireEvent.click(await screen.findByRole("button", { name: /Audit the logging setup/ }));
+    await fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+    expect(archiveSession).toHaveBeenCalledExactlyOnceWith("audit", true);
+    const archived = list(NOW).map((s) => (s.id === "audit" ? { ...s, archived: true } : s));
+    backend.push(archived);
+    await waitFor(() => expect(screen.queryByRole("heading", { level: 1 })).toBeNull());
+    expect(screen.queryByRole("button", { name: /Audit the logging setup/ })).toBeNull();
+    await fireEvent.click(screen.getByRole("button", { name: "Archived (1)" }));
+    await fireEvent.click(screen.getByRole("button", { name: /Audit the logging setup/ }));
+    await fireEvent.click(screen.getByRole("button", { name: "Unarchive" }));
+    expect(archiveSession).toHaveBeenLastCalledWith("audit", false);
+  });
+
   it("keeps the selection by id when the list refreshes", async () => {
     render(App);
     backend.push(list(NOW));
@@ -281,6 +337,103 @@ describe("App", () => {
     expect(state()).toBe("Needs you · 5 min");
     unmount();
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  describe("shortcuts", () => {
+    const press = (key: string, init: KeyboardEventInit = {}, target: EventTarget = window) => {
+      const event = new KeyboardEvent("keydown", {
+        key,
+        metaKey: true,
+        bubbles: true,
+        cancelable: true,
+        ...init,
+      });
+      target.dispatchEvent(event);
+      return event;
+    };
+    const ready = async () => {
+      render(App);
+      backend.push(list(NOW));
+      await waitFor(() => expect(pane().dataset.state).toBe("ready"));
+    };
+
+    it("opens the n-th row of the sidebar's order on ⌘n, from the terminal too, without typing it", async () => {
+      await ready();
+      // The order on screen: rate, style (Needs you), then flaky, audit (acme-api).
+      const term = terminals.fake!.terms.at(-1)!;
+      const event = press("3", {}, pane());
+      expect(term.keyHandler!(event)).toBe(false); // xterm.js leaves it alone
+      expect(event.defaultPrevented).toBe(true);
+      await waitFor(() => expect(title()).toBe("Fix the flaky login test"));
+      press("2");
+      await waitFor(() => expect(title()).toBe("Review the style guide"));
+      expect(press("7").defaultPrevented).toBe(true); // no seventh row: nothing happens
+      expect(title()).toBe("Review the style guide");
+      expect(terminals.fake!.connection.write).not.toHaveBeenCalled();
+    });
+
+    it("follows the search, and ignores ⌘ with another modifier", async () => {
+      await ready();
+      await fireEvent.input(screen.getByRole("searchbox"), { target: { value: "audit" } });
+      expect(press("1", { shiftKey: true }).defaultPrevented).toBe(false);
+      expect(press("1", { altKey: true }).defaultPrevented).toBe(false);
+      expect(title()).toBe("Raise the rate limit to 120");
+      press("1");
+      await waitFor(() => expect(title()).toBe("Audit the logging setup"));
+    });
+
+    it("jumps to the longest waiting session on ⌘0", async () => {
+      await ready();
+      await fireEvent.click(row(/Fix the flaky login test/));
+      press("0");
+      await waitFor(() => expect(title()).toBe("Raise the rate limit to 120"));
+    });
+
+    it("focuses the search with ⌘K, and Esc clears it", async () => {
+      await ready();
+      const box = screen.getByRole<HTMLInputElement>("searchbox");
+      await fireEvent.input(box, { target: { value: "style" } });
+      expect(screen.getAllByRole("listitem")).toHaveLength(1);
+      expect(press("k").defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(box);
+      expect([box.selectionStart, box.selectionEnd]).toEqual([0, 5]);
+      await fireEvent.keyDown(box, { key: "Escape" });
+      await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(4));
+      expect(document.activeElement).not.toBe(box);
+    });
+
+    it("shows the row digits while ⌘ is held", async () => {
+      await ready();
+      press("Meta");
+      await waitFor(() => expect(document.querySelectorAll(".when.hint")).toHaveLength(4));
+      window.dispatchEvent(new KeyboardEvent("keyup", { key: "Meta" }));
+      await waitFor(() => expect(document.querySelectorAll(".when.hint")).toHaveLength(0));
+    });
+
+    it("do nothing while a title is being edited", async () => {
+      await ready();
+      await fireEvent.click(screen.getByRole("button", { name: "Rename" }));
+      const field = screen.getByRole("textbox", { name: "Session title" });
+      for (const key of ["1", "0", "k", "n", ","]) {
+        expect(press(key, {}, field).defaultPrevented, key).toBe(false);
+      }
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(document.activeElement).toBe(field);
+    });
+
+    it("do nothing while the dialog is open, and show no hints", async () => {
+      await ready();
+      await fireEvent.click(screen.getByRole("button", { name: "New session" }));
+      for (const key of ["1", "0", "k", "n"]) {
+        expect(press(key).defaultPrevented, key).toBe(false);
+      }
+      press("Meta");
+      await new Promise((resolve) => setTimeout(resolve, 450));
+      expect(document.querySelectorAll(".when.hint")).toHaveLength(0);
+      expect(title()).toBe("Raise the rate limit to 120");
+      expect(document.activeElement).not.toBe(screen.getByRole("searchbox"));
+      expect(screen.getByRole("dialog", { name: "New session" })).toBeTruthy();
+    });
   });
 
   describe("New session", () => {
@@ -347,6 +500,83 @@ describe("App", () => {
       expect(alert.textContent).toBe("claude was not found.");
       expect(dialog()).toBeTruthy();
       expect(newSession).toHaveBeenCalledExactlyOnceWith("/work/acme-api", []);
+    });
+  });
+
+  describe("settings", () => {
+    const dialog = () => screen.queryByRole("dialog", { name: "Settings" });
+    const many = (now: number) =>
+      Array.from({ length: 4 }, (_, i) =>
+        stoppedSession({ id: `old${i}`, title: `Old task ${i}`, since: now - i * MIN }),
+      );
+    const history = () =>
+      screen.getByRole<HTMLInputElement>("spinbutton", { name: "Stopped sessions shown per project" });
+
+    it("loads the preferences once, and the history limit follows them", async () => {
+      vi.mocked(getPrefs).mockResolvedValueOnce({ ...DEFAULT_PREFS, historyPerProject: 2 });
+      render(App);
+      backend.push(many(NOW));
+      await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(2));
+      expect(getPrefs).toHaveBeenCalledOnce();
+      expect(screen.getByRole("button", { name: /Show all/ })).toBeTruthy();
+    });
+
+    it("opens with ⌘, and the Settings button, pausing the shortcuts, and cancels with Esc", async () => {
+      render(App);
+      backend.push(list(NOW));
+      await waitFor(() => expect(title()).toBe("Raise the rate limit to 120"));
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: ",", metaKey: true }));
+      await waitFor(() => expect(dialog()).toBeTruthy());
+      expect(document.querySelector<HTMLElement>(".shell")!.inert).toBe(true);
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "2", metaKey: true }));
+      expect(title()).toBe("Raise the rate limit to 120");
+      await fireEvent.keyDown(window, { key: "Escape" });
+      await waitFor(() => expect(dialog()).toBeNull());
+      await fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+      expect(dialog()).toBeTruthy();
+      expect(setPrefs).not.toHaveBeenCalled();
+    });
+
+    it("saves: the history limit and notifications at once, the terminal's Option key too", async () => {
+      render(App);
+      backend.push([...many(NOW), makeSession({ id: "live", title: "Live one", status: "idle" })]);
+      await fireEvent.click(await screen.findByRole("button", { name: /Live one/ }));
+      await waitFor(() => expect(pane().dataset.tmuxSession).toBe("pult-live"));
+      await waitFor(() => expect(pane().dataset.state).toBe("ready"));
+      const term = terminals.fake!.terms.at(-1)!;
+      expect(term.options.macOptionIsMeta).toBe(true);
+      await fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+      await fireEvent.click(screen.getByRole("checkbox", { name: "Option key is Meta in the terminal" }));
+      await fireEvent.click(screen.getByRole("checkbox", { name: "Notify when a session needs you" }));
+      await fireEvent.click(screen.getByRole("radio", { name: "DOM" }));
+      await fireEvent.input(history(), { target: { value: "1" } });
+      await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(dialog()).toBeNull());
+      expect(setPrefs).toHaveBeenCalledExactlyOnceWith({
+        optionIsMeta: false,
+        renderer: "dom",
+        notifications: false,
+        historyPerProject: 1,
+      });
+      expect(term.options.macOptionIsMeta).toBe(false);
+      expect(screen.getAllByRole("listitem")).toHaveLength(2); // the live one and the latest stopped one
+      backend.push([...many(NOW), makeSession({ id: "ask", title: "Asks", status: "needs_you" })]);
+      await waitFor(() => expect(screen.getByRole("region", { name: "Needs you" })).toBeTruthy());
+      expect(notify).not.toHaveBeenCalled();
+    });
+
+    it("keeps the dialog open with the reason when saving fails, and forgets it on reopening", async () => {
+      vi.mocked(setPrefs).mockRejectedValueOnce("Cannot save the settings: disk full");
+      render(App);
+      backend.push(list(NOW));
+      await fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
+      await fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      const alert = await screen.findByRole("alert");
+      expect(alert.textContent).toBe("Cannot save the settings: disk full");
+      expect(dialog()).toBeTruthy();
+      await fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      await fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+      expect(screen.queryByRole("alert")).toBeNull();
     });
   });
 });

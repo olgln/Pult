@@ -1,4 +1,4 @@
-// Tests for the dialog buttons: Cancel calls back, Start is the submit button, disabled until ready and while busy.
+// Tests for the dialog buttons: Cancel calls back, Start is the submit button, disabled until ready and while busy, named as asked.
 import { fireEvent, render, screen } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
 import DialogActions from "./DialogActions.svelte";
@@ -22,5 +22,18 @@ describe("DialogActions", () => {
     expect(start().disabled).toBe(true);
     expect(start().getAttribute("aria-busy")).toBe("true");
     expect(start().textContent?.trim()).toBe("Starting…");
+  });
+
+  it("names the submit button as asked", async () => {
+    const { rerender } = render(DialogActions, {
+      ready: true,
+      busy: false,
+      oncancel: vi.fn(),
+      label: "Save",
+      busyLabel: "Saving…",
+    });
+    expect(screen.getByRole("button", { name: "Save" })).toBeTruthy();
+    await rerender({ busy: true });
+    expect(screen.getByRole("button", { name: "Saving…" })).toBeTruthy();
   });
 });

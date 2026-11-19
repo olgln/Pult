@@ -5,10 +5,17 @@ use crate::history::IndexedSession;
 /// The title of a session that has none of its own.
 pub const UNTITLED: &str = "Untitled session";
 
-/// The first usable title: custom, the live process's name, generated, first prompt.
-pub(super) fn title(history: Option<&IndexedSession>, live_name: Option<&str>) -> String {
+/// The first usable title: the user's own from Pult (`labels`), then Claude Code's custom
+/// title (`custom-title`), the live process's name (registry), the generated title
+/// (`ai-title`), the first prompt.
+pub(super) fn title(
+    pult: Option<&str>,
+    history: Option<&IndexedSession>,
+    live_name: Option<&str>,
+) -> String {
     let meta = history.map(|h| &h.meta);
     [
+        pult,
         meta.and_then(|m| m.custom_title.as_deref()),
         live_name,
         meta.and_then(|m| m.ai_title.as_deref()),

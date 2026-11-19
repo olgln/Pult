@@ -45,6 +45,7 @@ fn rows(
         tmux: &[],
         hooks,
         seen,
+        labels: &Labels::default(),
         now_ms,
     })
 }
@@ -295,6 +296,7 @@ fn a_record_alone_never_makes_a_row() {
         tmux: &[],
         hooks: &[recent],
         seen: &Seen::default(),
+        labels: &Labels::default(),
         now_ms: TS,
     });
     assert!(rows.is_empty());
@@ -312,6 +314,7 @@ fn hooks_never_change_where_a_claimed_row_runs() {
             tmux: &sessions,
             hooks: &[hook(HookStatus::NeedsYou)],
             seen: &Seen::default(),
+            labels: &Labels::default(),
             now_ms: TS,
         })
         .remove(0);
@@ -321,6 +324,7 @@ fn hooks_never_change_where_a_claimed_row_runs() {
             registry: &registry,
             tmux: &sessions,
             seen: &Seen::default(),
+            labels: &Labels::default(),
             now_ms: TS,
         })
         .remove(0);

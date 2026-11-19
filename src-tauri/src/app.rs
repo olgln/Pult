@@ -1,12 +1,14 @@
 //! The window's shared state, built from the environment: the tmux server and home folder
 //! for terminals, the launcher with the `claude` it found, and the session feed. Tauri
-//! keeps these (and the table of open terminals) for the invoke commands.
+//! keeps these (with the table of open terminals and the preferences file) for the invoke
+//! commands.
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use pult_core::launch::{Launcher, locate_claude};
 use pult_core::log::log;
+use pult_core::prefs::prefs_file;
 use pult_core::sessions::Paths;
 use pult_core::tmux::Tmux;
 use tauri::{Builder, Runtime};
@@ -37,15 +39,20 @@ impl AppState {
         }
     }
 
-    /// Hands the state to Tauri, with an empty table of open terminals.
+    /// Hands the state to Tauri, with an empty table of open terminals and the preferences
+    /// file under the home folder.
     pub fn manage<R: Runtime>(self, builder: Builder<R>) -> Builder<R> {
         builder
+            .manage(PrefsFile(prefs_file(&self.attach.home)))
             .manage(self.attach)
             .manage(self.launcher)
             .manage(Terminals::default())
             .manage(self.feed)
     }
 }
+
+/// Where Pult's own preferences live (`<home>/.pult/prefs.json`), for the settings commands.
+pub struct PrefsFile(pub PathBuf);
 
 /// A launcher on `tmux` starting `claude`, or one that starts nothing when `claude` is
 /// `None` or not a usable program path.

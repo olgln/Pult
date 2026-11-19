@@ -1,5 +1,6 @@
 // What the terminal needs from outside: the parts of xterm.js it uses, the backend, the DOM; tests pass fakes.
 import type { ITerminalAddon, ITerminalOptions, Terminal } from "@xterm/xterm";
+import type { Prefs } from "../backend/prefs";
 import type { TerminalConnection, TerminalHandlers } from "../backend/terminal";
 import type { TokenReader } from "./options";
 import type { Renderer, WebglLike } from "./renderer";
@@ -18,7 +19,11 @@ export type XTerm = Pick<
   | "dispose"
   | "attachCustomKeyEventHandler"
   | "input"
+  | "options"
 >;
+
+/** The settings a terminal follows: "Option key is Meta" (live) and the renderer (when it opens). */
+export type TerminalPrefs = Pick<Prefs, "optionIsMeta" | "renderer">;
 
 export interface FitLike extends ITerminalAddon {
   fit(): void;

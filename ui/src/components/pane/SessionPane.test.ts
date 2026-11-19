@@ -1,7 +1,9 @@
-// Tests for the main pane: header with "Open in VS Code" and its notice, the shown pooled terminal (others hidden but attached), notes in its place, empty state.
+// Tests for the main pane: header with its actions and their notice, the shown pooled terminal (others hidden but attached), notes in its place, empty state.
 import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
 import SessionPane from "./SessionPane.svelte";
+import { TitleRenamer } from "../../lib/sessions/labels/rename.svelte";
+import { HeaderNotice } from "../../lib/ui/notice.svelte";
 import { EMPTY_POOL, hidePool, showInPool } from "../../lib/terminal/pool";
 import { NOW, makeSession, stoppedSession } from "../../testing/session";
 import { fakeDeps } from "../../testing/terminal";
@@ -15,7 +17,8 @@ function setup(props: Record<string, unknown> = {}) {
   const fake = fakeDeps();
   const onopen = vi.fn();
   const onended = vi.fn();
-  const base = { now: NOW, hasSessions: true, onopen, onended, terminalDeps: fake.deps };
+  const renamer = new TitleRenamer(new HeaderNotice(), vi.fn(() => Promise.resolve()));
+  const base = { now: NOW, hasSessions: true, renamer, onopen, onended, terminalDeps: fake.deps };
   const view = render(SessionPane, { ...base, session: makeSession({ title: "Picked" }), ...props });
   return { fake, onopen, onended, base, ...view };
 }
@@ -55,14 +58,19 @@ describe("SessionPane", () => {
     expect(screen.getAllByRole("region")).toHaveLength(1);
   });
 
-  it("wires Open in VS Code and shows its notice only for the session it was made for", async () => {
+  it("wires the header actions and shows the notice only for the session it was made for", async () => {
     const onopenineditor = vi.fn();
+    const onarchive = vi.fn();
     const notice = { id: "s1", text: "Opened in VS Code.", error: false };
-    const { rerender } = setup({ onopenineditor, editorNotice: notice });
+    const { rerender } = setup({ session: stoppedSession(), onopenineditor, onarchive, notice });
     await fireEvent.click(screen.getByRole("button", { name: "Open in VS Code" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Rename" }));
     expect(onopenineditor).toHaveBeenCalledOnce();
+    expect(onarchive).toHaveBeenCalledOnce();
+    expect(screen.getByRole("textbox", { name: "Session title" })).toBeTruthy();
     expect(screen.getByRole("status").textContent).toBe("Opened in VS Code.");
-    await rerender({ editorNotice: { ...notice, id: "other" } });
+    await rerender({ notice: { ...notice, id: "other" } });
     expect(screen.queryByRole("status")).toBeNull();
   });
 

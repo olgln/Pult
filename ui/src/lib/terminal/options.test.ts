@@ -48,6 +48,11 @@ describe("terminalOptions", () => {
     expect(o.theme?.background).toBe("#151a23");
   });
 
+  it("lets Option type characters when it is not Meta", () => {
+    expect(terminalOptions(read, false).macOptionIsMeta).toBe(false);
+    expect(terminalOptions(read, true).macOptionIsMeta).toBe(true);
+  });
+
   it("falls back when tokens are missing or broken", () => {
     const o = terminalOptions((name) => (name === "--text-md" ? "-4px" : ""));
     expect(o.fontFamily).toBe("monospace");

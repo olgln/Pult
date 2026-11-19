@@ -1,8 +1,9 @@
 // Connects an xterm.js terminal in a host element to a PTY on the Rust side, keeps its size in sync, and tears it down.
+import { DEFAULT_PREFS } from "../backend/prefs";
 import type { TerminalConnection } from "../backend/terminal";
 import { errorText } from "../ui/errors";
 import { debounce } from "./debounce";
-import type { FitLike, TerminalDeps, XTerm } from "./deps";
+import type { FitLike, TerminalDeps, TerminalPrefs, XTerm } from "./deps";
 import { keyHandler } from "./keys";
 import { linkActivator } from "./links";
 import { terminalOptions } from "./options";
@@ -17,15 +18,21 @@ const ignore = () => undefined;
 export interface MountedTerminal {
   /** Refits to the host (its size may have changed while hidden) and takes keyboard focus. */
   show(): void;
+  /** The "Option key is Meta" setting changed: applies to this open terminal right away. */
+  setOptionIsMeta(on: boolean): void;
   /** Detaches the tmux client (the session keeps running) and disposes xterm.js. */
   dispose(): void;
 }
 
-/** Starts a terminal in `host` attached to the tmux session `tmuxSession`. */
+/**
+ * Starts a terminal in `host` attached to the tmux session `tmuxSession`. `prefs` is read
+ * once, when xterm.js is created (after the fonts load).
+ */
 export function mountTerminal(
   host: HTMLElement,
   tmuxSession: string,
   deps: TerminalDeps,
+  prefs: () => TerminalPrefs = () => DEFAULT_PREFS,
 ): MountedTerminal {
   let disposed = false;
   let exited = false;
@@ -45,9 +52,10 @@ export function mountTerminal(
     await deps.fontsReady().catch(ignore);
     if (disposed) return;
 
+    const { optionIsMeta, renderer: preferred } = prefs();
     const activate = linkActivator(deps.openLink);
     const t = deps.createTerminal({
-      ...terminalOptions(deps.tokens),
+      ...terminalOptions(deps.tokens, optionIsMeta),
       // OSC 8 hyperlinks follow the same rule as detected links.
       linkHandler: { activate, allowNonHttpProtocols: false },
     });
@@ -58,7 +66,7 @@ export function mountTerminal(
     t.loadAddon(deps.createLinks(activate));
     t.attachCustomKeyEventHandler(keyHandler(t));
     t.open(host);
-    const renderer = loadRenderer(t, deps.createWebgl);
+    const renderer = loadRenderer(t, deps.createWebgl, preferred);
     fit.fit();
 
     const refit = debounce(() => fit.fit(), RESIZE_DEBOUNCE_MS);
@@ -102,6 +110,10 @@ export function mountTerminal(
       if (!term || !fitter || disposed) return;
       fitter.fit();
       term.focus();
+    },
+    setOptionIsMeta: (on) => {
+      // Before xterm.js exists `prefs` is read on creation instead.
+      if (term && !disposed) term.options.macOptionIsMeta = on;
     },
     dispose: () => {
       disposed = true;

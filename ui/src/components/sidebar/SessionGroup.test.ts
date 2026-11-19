@@ -1,4 +1,4 @@
-// Tests for a titled group of sessions: heading, count, list semantics, selection, the "Show all" button, ⌘-digits, the rows' archive buttons and detail lines.
+// Tests for a titled group of sessions: heading, count, list semantics, selection, the "History" button, ⌘-digits, the rows' archive buttons and detail lines.
 import { fireEvent, render, screen, within } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
 import SessionGroup from "./SessionGroup.svelte";
@@ -22,7 +22,7 @@ describe("SessionGroup", () => {
     const current = within(region).getAllByRole("button").map((b) => b.ariaCurrent);
     expect(current).toEqual([null, "true"]);
     expect(region.classList.contains("waiting")).toBe(false);
-    expect(screen.queryByRole("button", { name: /Show/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /History/ })).toBeNull();
   });
 
   it("can be styled as the waiting block", () => {
@@ -53,31 +53,39 @@ describe("SessionGroup", () => {
     expect(shortcuts()).toEqual([null, null]);
   });
 
-  it("offers Show all while the limit hides rows, and Show fewer once expanded", async () => {
+  it("offers History (N) while its history is hidden, and Hide history once shown", async () => {
     const ontoggle = vi.fn();
     const { rerender } = render(SessionGroup, {
       ...base,
       title: "acme-api",
       rows: sessions,
-      count: 8,
-      limitHides: 6,
+      count: 2,
+      history: 6,
       ontoggle,
     });
-    expect(screen.getByRole("heading", { level: 2 }).textContent).toContain("(8)");
-    const more = screen.getByRole("button", { name: "Show all (8)" });
+    expect(screen.getByRole("heading", { level: 2 }).textContent).toContain("(2)");
+    const more = screen.getByRole("button", { name: "History (6)" });
+    expect(more.classList.contains("more")).toBe(true);
     expect(more.getAttribute("aria-expanded")).toBe("false");
     expect(more.getAttribute("aria-controls")).toBe(screen.getByRole("list").id);
     await fireEvent.click(more);
     expect(ontoggle).toHaveBeenCalledOnce();
     await rerender({ expanded: true });
-    expect(more.textContent).toBe("Show fewer");
+    expect(more.textContent).toBe("Hide history");
     expect(more.getAttribute("aria-expanded")).toBe("true");
   });
 
-  it("does nothing on Show all without a handler", async () => {
-    render(SessionGroup, { ...base, title: "acme-api", rows: sessions, count: 8, limitHides: 6 });
-    await fireEvent.click(screen.getByRole("button", { name: "Show all (8)" }));
-    expect(screen.getByRole("button", { name: "Show all (8)" })).toBeTruthy();
+  it("shows only its heading and the History button while it has no rows on screen", () => {
+    render(SessionGroup, { ...base, title: "zeta", rows: [], count: 0, history: 3 });
+    expect(screen.getByRole("heading", { level: 2 }).textContent?.trim()).toBe("zeta");
+    expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "History (3)" })).toBeTruthy();
+  });
+
+  it("does nothing on History without a handler", async () => {
+    render(SessionGroup, { ...base, title: "acme-api", rows: sessions, count: 8, history: 6 });
+    await fireEvent.click(screen.getByRole("button", { name: "History (6)" }));
+    expect(screen.getByRole("button", { name: "History (6)" })).toBeTruthy();
   });
 
   it("gives its rows the archive handler and their detail lines by id", async () => {

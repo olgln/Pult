@@ -38,7 +38,7 @@ export interface WorkspaceParts {
 }
 
 export class Workspace {
-  /** The user's settings: the history limit and notifications follow them at once. */
+  /** The user's settings: notifications follow them at once. */
   readonly prefs: Preferences;
   /** Opens on the session that has waited longest, once the first list arrives. */
   readonly list: SessionList;
@@ -79,7 +79,7 @@ export class Workspace {
   constructor(parts: Partial<WorkspaceParts> = {}) {
     this.prefs = parts.prefs ?? new Preferences();
     this.list = parts.list ?? new SessionList();
-    this.view = new ListView(this.list, () => this.prefs.current.historyPerProject);
+    this.view = new ListView(this.list);
     this.opener = parts.opener ?? new SessionOpener();
     this.notice = new HeaderNotice();
     this.editor = new EditorOpener(this.notice, parts.openInEditor);

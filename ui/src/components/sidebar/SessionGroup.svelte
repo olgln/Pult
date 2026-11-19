@@ -1,4 +1,4 @@
-<!-- A titled block of session rows with a count: the "Needs you" block or one project, optionally with the "Show all" button of the history limit. -->
+<!-- A titled block of session rows with a count: the "Needs you" block or one project, optionally with the project's "History" button. -->
 <script lang="ts">
   import SessionRow from "./SessionRow.svelte";
   import { rowDigit } from "../../lib/sessions/list/visible";
@@ -13,7 +13,7 @@
     selectedId,
     onselect,
     waiting = false,
-    limitHides = 0,
+    history = 0,
     expanded = false,
     ontoggle,
     hints = false,
@@ -23,7 +23,7 @@
     title: string;
     /** The rows on screen, in order. */
     rows: Session[];
-    /** How many sessions the group has; more than `rows` while the history limit applies. */
+    /** The heading's count: every row of "Needs you", a project's current sessions; not shown when 0. */
     count: number;
     /** The position of the first row in the sidebar's order, for the ⌘-digits. */
     start?: number;
@@ -32,11 +32,11 @@
     onselect: (id: string) => void;
     /** Styles the block as "Needs you" (amber heading). */
     waiting?: boolean;
-    /** How many rows the history limit hides while collapsed; above 0 shows "Show all". */
-    limitHides?: number;
-    /** "Show all" is pressed. */
+    /** How many history sessions the "History" button reveals; above 0 shows the button. */
+    history?: number;
+    /** The "History" button is pressed: the history rows are shown. */
     expanded?: boolean;
-    /** "Show all" / "Show fewer". */
+    /** "History (N)" / "Hide history". */
     ontoggle?: () => void;
     /** Shows the rows' ⌘-digits (while ⌘ is held). */
     hints?: boolean;
@@ -52,7 +52,9 @@
 <section class="group" class:waiting aria-labelledby={`${id}-head`}>
   <h2 class="head">
     <span id={`${id}-head`}>{title}</span>
-    <span class="count numeric">({count})</span>
+    {#if count > 0}
+      <span class="count numeric">({count})</span>
+    {/if}
   </h2>
   <ul id={`${id}-list`}>
     {#each rows as session, i (session.id)}
@@ -70,13 +72,13 @@
       </li>
     {/each}
   </ul>
-  {#if limitHides > 0}
+  {#if history > 0}
     <button
       type="button"
       class="more"
       aria-expanded={expanded}
       aria-controls={`${id}-list`}
-      onclick={() => ontoggle?.()}>{expanded ? "Show fewer" : `Show all (${count})`}</button
+      onclick={() => ontoggle?.()}>{expanded ? "Hide history" : `History (${history})`}</button
     >
   {/if}
 </section>

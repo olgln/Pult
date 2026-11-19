@@ -1,4 +1,4 @@
-<!-- Left column: title strip (drag region, room for the window buttons), search, the grouped session list as the view shows it (or why there is none yet) with the history and archive toggles below it, "New session", and a quiet "Settings". -->
+<!-- Left column: title strip (drag region, room for the window buttons), search, the grouped session list as the view shows it (or why there is none yet), each project with its "History" button, the archive toggle below it, "New session", and a quiet "Settings". -->
 <script lang="ts">
   import NewSessionButton from "./NewSessionButton.svelte";
   import SearchField from "./SearchField.svelte";
@@ -20,7 +20,7 @@
     error = null,
     hints = false,
   }: {
-    /** The search, the expanded groups and the rows in the order ⌘1 … ⌘9 follow. */
+    /** The search, the projects whose history is shown and the rows in the order ⌘1 … ⌘9 follow. */
     view: ListView;
     now: number;
     onselect: (id: string) => void;
@@ -80,7 +80,7 @@
           rows={group.rows}
           count={group.count}
           start={group.start}
-          limitHides={group.limitHides}
+          history={group.history}
           expanded={group.expanded}
           ontoggle={() => view.toggle(group.project)}
           {now}
@@ -94,22 +94,13 @@
       {#if view.emptyNote}
         <p class="empty">{view.emptyNote}</p>
       {/if}
-      {#if view.historyToggle || view.archiveToggle}
+      {#if view.archiveToggle}
         <div class="toggles">
-          {#if view.historyToggle}
-            <button
-              type="button"
-              class="toggle"
-              onclick={() => view.toggleHistory()}>{view.historyToggle}</button
-            >
-          {/if}
-          {#if view.archiveToggle}
-            <button
-              type="button"
-              class="toggle"
-              onclick={() => view.toggleArchived()}>{view.archiveToggle}</button
-            >
-          {/if}
+          <button
+            type="button"
+            class="toggle"
+            onclick={() => view.toggleArchived()}>{view.archiveToggle}</button
+          >
         </div>
       {/if}
     {/if}

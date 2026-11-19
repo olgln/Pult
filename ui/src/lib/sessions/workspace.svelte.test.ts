@@ -30,7 +30,7 @@ function setup() {
   const rename = vi.fn<Rename>(() => Promise.resolve());
   const archive = vi.fn<Archive>(() => Promise.resolve());
   const remove = vi.fn<Remove>(() => Promise.resolve("Session removed"));
-  const getPrefs = vi.fn(() => Promise.resolve<Prefs>({ ...DEFAULT_PREFS, historyPerProject: 2 }));
+  const getPrefs = vi.fn(() => Promise.resolve<Prefs>({ ...DEFAULT_PREFS, renderer: "dom" }));
   const setPrefs = vi.fn((next: Prefs) => Promise.resolve(next));
   const prefs = new Preferences({ get: getPrefs, set: setPrefs });
   let workspace: Workspace;
@@ -225,15 +225,15 @@ describe("Workspace", () => {
       stop();
     });
 
-    it("keeps a history session selected when the history is hidden again", () => {
+    it("keeps a history session selected and on screen when its history is hidden again", () => {
       const { backend, workspace, stop } = setup();
       backend.push([old, makeSession({ id: "live" })]);
-      workspace.view.toggleHistory();
+      workspace.view.toggle("acme-api");
       workspace.choose("old");
       flushSync();
-      workspace.view.toggleHistory();
+      workspace.view.toggle("acme-api");
       flushSync();
-      expect(workspace.view.order.map((s) => s.id)).toEqual(["live"]);
+      expect(workspace.view.order.map((s) => s.id)).toEqual(["live", "old"]);
       expect(workspace.list.selectedId).toBe("old");
       stop();
     });
@@ -338,7 +338,7 @@ describe("Workspace", () => {
       backend.push(list);
       flushSync();
       expect(workspace.view.order.map((s) => s.id)).toEqual(["early", "late", "busy"]);
-      workspace.view.toggleHistory();
+      workspace.view.toggle("acme-api");
       expect(workspace.view.order.map((s) => s.id)).toEqual(["early", "late", "busy", "old"]);
       workspace.shortcut({ kind: "row", index: 2 });
       expect(workspace.list.selectedId).toBe("busy");
@@ -519,13 +519,9 @@ describe("Workspace", () => {
   });
 
   describe("preferences", () => {
-    it("are loaded when connecting, and the history limit follows them at once", async () => {
-      const { backend, getPrefs, workspace, stop } = setup();
-      const old = Array.from({ length: 4 }, (_, i) => stoppedSession({ id: `old${i}`, since: NOW - i }));
-      backend.push(old);
-      flushSync();
-      workspace.view.toggleHistory();
-      expect(workspace.view.order).toHaveLength(4); // the default limit, 5
+    it("are loaded once when connecting", async () => {
+      const { getPrefs, workspace, stop } = setup();
+      expect(workspace.prefs.current).toEqual(DEFAULT_PREFS);
       const list = new SessionList(fakeWatch().watch);
       const watch = vi.spyOn(list, "start");
       const fresh = $effect.root(() => {
@@ -535,9 +531,7 @@ describe("Workspace", () => {
       expect(watch).toHaveBeenCalledOnce();
       expect(getPrefs).toHaveBeenCalledOnce();
       await settle();
-      expect(workspace.view.order.map((s) => s.id)).toEqual(["old0", "old1"]);
-      await workspace.prefs.save({ ...DEFAULT_PREFS, historyPerProject: 3 });
-      expect(workspace.view.order).toHaveLength(3);
+      expect(workspace.prefs.current).toEqual({ ...DEFAULT_PREFS, renderer: "dom" });
       fresh();
       stop();
     });

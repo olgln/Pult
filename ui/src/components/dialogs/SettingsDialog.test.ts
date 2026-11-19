@@ -1,4 +1,4 @@
-// Tests for the settings dialog: the four controls from the current preferences, saving and closing, a failed save, Cancel and Esc, an unusable number.
+// Tests for the settings dialog: the three controls from the current preferences, saving and closing, a failed save, Cancel and Esc.
 import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import SettingsDialog from "./SettingsDialog.svelte";
@@ -8,7 +8,7 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-const initial: Prefs = { optionIsMeta: true, renderer: "webgl", notifications: false, historyPerProject: 5 };
+const initial: Prefs = { optionIsMeta: true, renderer: "webgl", notifications: false };
 
 function setup(props: Partial<{ error: string | null; initial: Prefs }> = {}) {
   const onsave = vi.fn<(next: Prefs) => Promise<boolean>>(() => Promise.resolve(true));
@@ -19,8 +19,6 @@ function setup(props: Partial<{ error: string | null; initial: Prefs }> = {}) {
 
 const box = (name: string) => screen.getByRole<HTMLInputElement>("checkbox", { name });
 const radio = (name: string) => screen.getByRole<HTMLInputElement>("radio", { name });
-const history = () =>
-  screen.getByRole<HTMLInputElement>("spinbutton", { name: "History sessions shown per project" });
 const save = () => screen.getByRole<HTMLButtonElement>("button", { name: "Save" });
 const META = "Option key is Meta in the terminal";
 const NOTIFY = "Notify when a session needs you";
@@ -35,8 +33,8 @@ describe("SettingsDialog", () => {
     expect(radio("WebGL").checked).toBe(true);
     expect(radio("DOM").checked).toBe(false);
     expect(screen.getByRole("group", { name: "Terminal renderer" })).toBeTruthy();
-    expect(history().value).toBe("5");
-    expect([history().min, history().max]).toEqual(["1", "50"]);
+    expect(screen.queryByRole("spinbutton")).toBeNull();
+    expect(save().disabled).toBe(false);
     expect(dialog.textContent).toContain("Off: Option types characters such as « » —");
     expect(dialog.textContent).toContain("Try DOM if glyphs look wrong.");
     expect(dialog.textContent).toContain("Applies to terminals opened from now on.");
@@ -48,13 +46,11 @@ describe("SettingsDialog", () => {
     await fireEvent.click(box(META));
     await fireEvent.click(radio("DOM"));
     await fireEvent.click(box(NOTIFY));
-    await fireEvent.input(history(), { target: { value: "12" } });
     await fireEvent.click(save());
     expect(onsave).toHaveBeenCalledExactlyOnceWith({
       optionIsMeta: false,
       renderer: "dom",
       notifications: true,
-      historyPerProject: 12,
     });
     await waitFor(() => expect(onclose).toHaveBeenCalledOnce());
   });
@@ -76,15 +72,5 @@ describe("SettingsDialog", () => {
     await fireEvent.keyDown(window, { key: "Escape" });
     expect(onclose).toHaveBeenCalledTimes(2);
     expect(onsave).not.toHaveBeenCalled();
-  });
-
-  it("disables Save while the number is empty or out of range", async () => {
-    setup();
-    await fireEvent.input(history(), { target: { value: "" } });
-    expect(save().disabled).toBe(true);
-    await fireEvent.input(history(), { target: { value: "51" } });
-    expect(save().disabled).toBe(true);
-    await fireEvent.input(history(), { target: { value: "50" } });
-    expect(save().disabled).toBe(false);
   });
 });

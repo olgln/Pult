@@ -11,13 +11,6 @@ use serde_json::{Map, Value};
 use std::io;
 use std::path::{Path, PathBuf};
 
-/// The fewest stopped sessions shown per project.
-pub const HISTORY_PER_PROJECT_MIN: u32 = 1;
-/// The most stopped sessions shown per project.
-pub const HISTORY_PER_PROJECT_MAX: u32 = 50;
-/// Stopped sessions shown per project when nothing else is set.
-pub const HISTORY_PER_PROJECT_DEFAULT: u32 = 5;
-
 /// How the terminal draws its text.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -39,8 +32,6 @@ pub struct Prefs {
     pub renderer: Renderer,
     /// A macOS notification when a session needs the user.
     pub notifications: bool,
-    /// Stopped sessions shown per project, within the `HISTORY_PER_PROJECT_*` limits.
-    pub history_per_project: u32,
 }
 
 impl Default for Prefs {
@@ -49,15 +40,14 @@ impl Default for Prefs {
             option_is_meta: true,
             renderer: Renderer::Webgl,
             notifications: true,
-            history_per_project: HISTORY_PER_PROJECT_DEFAULT,
         }
     }
 }
 
 impl Prefs {
     /// Reads the file leniently: a missing or invalid file gives the defaults, a missing or
-    /// wrong-typed field gives that field's default, an out-of-range number is clamped and
-    /// unknown fields are ignored.
+    /// wrong-typed field gives that field's default and unknown fields (such as the retired
+    /// `historyPerProject`) are ignored.
     pub fn load(path: &Path) -> Prefs {
         let map: Map<String, Value> = read_json_or_default(path);
         let base = Prefs::default();
@@ -68,29 +58,13 @@ impl Prefs {
                 .and_then(|v| Renderer::deserialize(v).ok())
                 .unwrap_or(base.renderer),
             notifications: bool_field(&map, "notifications").unwrap_or(base.notifications),
-            history_per_project: map
-                .get("historyPerProject")
-                .and_then(history_count)
-                .unwrap_or(base.history_per_project),
-        }
-        .normalized()
-    }
-
-    /// The same preferences with every number brought within its limits.
-    pub fn normalized(self) -> Prefs {
-        Prefs {
-            history_per_project: self
-                .history_per_project
-                .clamp(HISTORY_PER_PROJECT_MIN, HISTORY_PER_PROJECT_MAX),
-            ..self
         }
     }
 
-    /// Writes the normalised preferences to `path` as pretty JSON, atomically and readable
-    /// by the user only.
+    /// Writes the preferences to `path` as pretty JSON, atomically and readable by the user
+    /// only.
     pub fn save(&self, path: &Path) -> io::Result<()> {
-        let json = serde_json::to_string_pretty(&self.clone().normalized())
-            .expect("plain fields serialize");
+        let json = serde_json::to_string_pretty(self).expect("plain fields serialize");
         write_private(path, json)
     }
 }
@@ -103,15 +77,6 @@ pub fn prefs_file(home: &Path) -> PathBuf {
 /// The field `key` when it is a boolean.
 fn bool_field(map: &Map<String, Value>, key: &str) -> Option<bool> {
     map.get(key).and_then(Value::as_bool)
-}
-
-/// A whole number as a count, saturated to `u32` (a negative one becomes 0, clamped later);
-/// anything else is no count.
-fn history_count(value: &Value) -> Option<u32> {
-    if let Some(n) = value.as_u64() {
-        return Some(u32::try_from(n).unwrap_or(u32::MAX));
-    }
-    value.as_i64().map(|_| 0)
 }
 
 #[cfg(test)]

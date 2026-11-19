@@ -126,10 +126,10 @@ ui/src/lib/         UI logic and types, unit-tested; dependencies point one way:
     model/          the Session type, status, run state, tags and place notes, lamps,
                     the subagent counter text
     list/           the live list state, selection, grouping, search, current vs history,
-                    the history limit, which titles need a second line,
-                    which finished turn to mark as seen, who newly waits for the user;
-                    visible.ts (archive, search, grouping and limit applied: the order
-                    ⌘1 … ⌘9 follow) and view.svelte.ts (the sidebar's reactive view)
+                    which titles need a second line, which finished turn to mark as seen,
+                    who newly waits for the user; visible.ts (archive, search, grouping
+                    and each project's history applied: the order ⌘1 … ⌘9 follow) and
+                    view.svelte.ts (the sidebar's reactive view)
     labels/         the header's Rename (what is edited and saved), Archive / Unarchive
                     (its label and why it is disabled) and Remove (the same, plus the
                     two-step confirm in remover.svelte.ts)
@@ -245,8 +245,11 @@ Pult never edits the tmux configuration and never binds keys by itself.
   inside Claude Code still shows Claude Code's title. An empty name brings that title back.
 - Current sessions and history: the list shows what is current — every running session and
   every conversation that has a Claude Code background job, with the job's one-line result
-  ("Done · …", "Needs input · …") under the title. Older conversations are behind the
-  "History (N)" toggle at the bottom of the list; the search finds them either way.
+  ("Done · …", "Needs input · …") under the title. Every project with a session gets its
+  heading, counting its current sessions; below them a "History (N)" button shows that
+  project's older conversations (not archived) under its current ones, and "Hide history"
+  folds them again, each project on its own. The selected session stays shown either way;
+  the search finds every match, history included.
 - Sessions with the same title in one project get a second line (the generated title or the
   first prompt) that tells them apart.
 - Archive / Unarchive: the button on a row (shown on hover or keyboard focus) or in the
@@ -259,8 +262,8 @@ Pult never edits the tmux configuration and never binds keys by itself.
   its worktree is deleted when Claude Code finds that safe (it refuses, and Pult shows why,
   when the worktree holds uncommitted or unpushed work). The conversation is kept: Pult
   lists it under History and `claude --resume` still finds it. No force option is passed.
-- Settings: Option as Meta, the terminal renderer (WebGL or DOM), notifications, and how
-  many history sessions each project shows. They are kept in `~/.pult/prefs.json`.
+- Settings: Option as Meta, the terminal renderer (WebGL or DOM) and notifications. They
+  are kept in `~/.pult/prefs.json`.
 
 ## Open in VS Code
 

@@ -14,7 +14,7 @@
 //! - `editor`: `open_in_editor`, the session's folder in VS Code; answers
 //!   `{"copied": "pult attach …"}` or `{"copied": null}`, `Err` with a message for the user.
 //! - `prefs`: `prefs_get`, `prefs_set`, Pult's own preferences
-//!   (`{"optionIsMeta", "renderer", "notifications", "historyPerProject"}`); `prefs_set`
+//!   (`{"optionIsMeta", "renderer", "notifications"}`); `prefs_set`
 //!   answers with what it saved, `Err` with a message for the user when it cannot write.
 //! - `terminal`: `terminal_open`, `terminal_write`, `terminal_resize`, `terminal_close`,
 //!   `open_link`. Output travels as raw bytes over a channel (see `terminal::channel_sink`).

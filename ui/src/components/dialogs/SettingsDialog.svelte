@@ -1,10 +1,10 @@
-<!-- The settings dialog: Option as Meta, the terminal renderer, notifications and the history per project; Save, Cancel (or Esc), and why the last save failed. -->
+<!-- The settings dialog: Option as Meta, the terminal renderer and notifications; Save, Cancel (or Esc), and why the last save failed. -->
 <script lang="ts">
   import { untrack } from "svelte";
   import DialogActions from "./DialogActions.svelte";
   import Modal from "../shared/Modal.svelte";
   import type { Prefs } from "../../lib/backend/prefs";
-  import { HISTORY_MAX, HISTORY_MIN, SettingsForm } from "../../lib/ui/settings.svelte";
+  import { SettingsForm } from "../../lib/ui/settings.svelte";
 
   let {
     initial,
@@ -56,20 +56,9 @@
       Notify when a session needs you
     </label>
 
-    <label class="field-label history-label" for="{uid}-history">History sessions shown per project</label>
-    <input
-      id="{uid}-history"
-      class="history"
-      type="number"
-      min={HISTORY_MIN}
-      max={HISTORY_MAX}
-      step="1"
-      bind:value={form.history}
-    />
-
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <DialogActions
-      ready={form.value !== null}
+      ready
       busy={form.busy}
       oncancel={onclose}
       label="Save"
@@ -111,19 +100,6 @@
 
   fieldset + .hint {
     padding-left: 0;
-  }
-
-  .history-label {
-    margin-top: var(--space-4);
-  }
-
-  .history {
-    width: 72px;
-    padding: 5px 8px;
-    border: 0;
-    border-radius: var(--radius-row);
-    background: var(--color-panel);
-    font-variant-numeric: tabular-nums;
   }
 
   .error {

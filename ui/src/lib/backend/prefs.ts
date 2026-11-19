@@ -10,8 +10,6 @@ export interface Prefs {
   renderer: Renderer;
   /** A macOS notification when a session starts waiting. */
   notifications: boolean;
-  /** Stopped sessions a collapsed project group shows, 1 … 50. */
-  historyPerProject: number;
 }
 
 /** What the backend uses when nothing is saved; also the UI's value until they are loaded. */
@@ -19,7 +17,6 @@ export const DEFAULT_PREFS: Readonly<Prefs> = Object.freeze({
   optionIsMeta: true,
   renderer: "webgl",
   notifications: true,
-  historyPerProject: 5,
 });
 
 /** The saved preferences (the defaults when none are saved). */

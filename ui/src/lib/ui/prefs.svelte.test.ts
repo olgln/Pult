@@ -9,12 +9,12 @@ vi.mock("../backend/prefs", async (original) => ({
   setPrefs: vi.fn(),
 }));
 
-const saved: Prefs = { optionIsMeta: false, renderer: "dom", notifications: false, historyPerProject: 9 };
+const saved: Prefs = { optionIsMeta: false, renderer: "dom", notifications: false };
 
 function fakeApi() {
   return {
     get: vi.fn<PrefsApi["get"]>(() => Promise.resolve({ ...saved })),
-    set: vi.fn<PrefsApi["set"]>((prefs) => Promise.resolve({ ...prefs, historyPerProject: 50 })),
+    set: vi.fn<PrefsApi["set"]>((prefs) => Promise.resolve({ ...prefs, renderer: "webgl" })),
   };
 }
 
@@ -40,10 +40,10 @@ describe("Preferences", () => {
   it("saves and adopts the backend's normalised answer", async () => {
     const api = fakeApi();
     const prefs = new Preferences(api);
-    const next = { ...saved, historyPerProject: 80 };
+    const next = { ...saved, notifications: true };
     await expect(prefs.save(next)).resolves.toBe(true);
     expect(api.set).toHaveBeenCalledExactlyOnceWith(next);
-    expect(prefs.current).toEqual({ ...saved, historyPerProject: 50 });
+    expect(prefs.current).toEqual({ ...next, renderer: "webgl" });
   });
 
   it("keeps the current ones and the error text when saving fails, until dismissed or saved", async () => {

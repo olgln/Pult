@@ -1,4 +1,4 @@
-// Tests for a titled group of sessions: heading, count, list semantics, selection, the "History" button, ⌘-digits, the rows' archive buttons and detail lines.
+// Tests for a titled group of sessions: heading, count, list semantics, selection, the "History" button, a project folder's disclosure heading, ⌘-digits, the rows' archive buttons and detail lines.
 import { fireEvent, render, screen, within } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
 import SessionGroup from "./SessionGroup.svelte";
@@ -23,6 +23,45 @@ describe("SessionGroup", () => {
     expect(current).toEqual([null, "true"]);
     expect(region.classList.contains("waiting")).toBe(false);
     expect(screen.queryByRole("button", { name: /History/ })).toBeNull();
+    expect(region.querySelector("svg")).toBeNull();
+    expect(region.classList.contains("folder")).toBe(false);
+  });
+
+  it("as a folder, has a heading button that folds and opens it, named and counted as before", async () => {
+    const oncollapse = vi.fn();
+    const { rerender } = render(SessionGroup, {
+      ...base,
+      title: "acme-api",
+      rows: sessions,
+      count: 2,
+      history: 3,
+      collapsible: true,
+      oncollapse,
+    });
+    const region = screen.getByRole("region", { name: "acme-api" });
+    expect(region.classList.contains("folder")).toBe(true);
+    const heading = within(region).getByRole("heading", { level: 2 });
+    const fold = within(heading).getByRole("button", { name: "acme-api (2)" });
+    expect(fold.getAttribute("aria-expanded")).toBe("true");
+    expect(fold.getAttribute("aria-controls")).toBe(within(region).getByRole("list").id);
+    const icons = [...fold.querySelectorAll("svg")];
+    expect(icons).toHaveLength(2);
+    expect(icons.every((svg) => svg.getAttribute("aria-hidden") === "true")).toBe(true);
+    expect(within(region).getByRole("button", { name: "History (3)" })).toBeTruthy();
+    await fireEvent.click(fold);
+    expect(oncollapse).toHaveBeenCalledOnce();
+    await rerender({ collapsed: true, rows: [sessions[1]!] });
+    expect(fold.getAttribute("aria-expanded")).toBe("false");
+    expect(within(region).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(region).queryByRole("button", { name: /History/ })).toBeNull();
+    expect(screen.getByRole("region", { name: "acme-api" })).toBe(region);
+  });
+
+  it("as a folder without a count or handler, shows just the name and ignores clicks", async () => {
+    render(SessionGroup, { ...base, title: "zeta", rows: [], count: 0, collapsible: true, collapsed: true });
+    const fold = screen.getByRole("button", { name: "zeta" });
+    await fireEvent.click(fold);
+    expect(fold.getAttribute("aria-expanded")).toBe("false");
   });
 
   it("can be styled as the waiting block", () => {

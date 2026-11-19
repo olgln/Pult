@@ -1,4 +1,4 @@
-<!-- Left column: title strip (drag region, room for the window buttons), search, the grouped session list as the view shows it (or why there is none yet), each project with its "History" button, the archive toggle below it, "New session", and a quiet "Settings". -->
+<!-- Left column: title strip (drag region, room for the window buttons), search, the grouped session list as the view shows it (or why there is none yet), each project a folder that folds by its heading, with its "History" button, the archive toggle below it, "New session", and a quiet "Settings". -->
 <script lang="ts">
   import NewSessionButton from "./NewSessionButton.svelte";
   import SearchField from "./SearchField.svelte";
@@ -20,7 +20,7 @@
     error = null,
     hints = false,
   }: {
-    /** The search, the projects whose history is shown and the rows in the order ⌘1 … ⌘9 follow. */
+    /** The search, the projects whose history is shown, the folded folders and the rows in the order ⌘1 … ⌘9 follow. */
     view: ListView;
     now: number;
     onselect: (id: string) => void;
@@ -83,6 +83,9 @@
           history={group.history}
           expanded={group.expanded}
           ontoggle={() => view.toggle(group.project)}
+          collapsible
+          collapsed={group.collapsed}
+          oncollapse={() => view.toggleCollapsed(group.project)}
           {now}
           selectedId={view.selectedId}
           {onselect}

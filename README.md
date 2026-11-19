@@ -74,7 +74,9 @@ crates/core/        pult-core: all session logic, no Tauri and no UI. Dependenci
     pick/           the order of the CLI picker: this folder first, running before stopped
   src/launch/       the "never a second copy" rule: the pure decision what a click does
                     (attach, elsewhere, start, unknown), argument vectors, finding `claude`,
-                    and the launcher that carries a start out behind a re-check
+                    and the launcher that carries a start out behind a re-check;
+    remove.rs       "Remove": may a stopped background session be removed, and
+                    `claude rm <job-id>` as one argument vector
     target.rs       the word after `pult attach`: a Pult session number or a session id
     hint.rs         the `pult attach …` command that gets a session in another terminal
     by_target.rs    opening what `pult attach` names (a number is only attached to)
@@ -99,8 +101,8 @@ src-tauri/          the desktop app: window, plugins, and commands that call pul
   src/app.rs        the shared state built from the environment
   src/editor.rs     "Open in VS Code": the folder in VS Code, the attach command on the
                     clipboard
-  src/commands/     the IPC surface, thin: app, sessions (including `session_rename` and
-                    `session_archive`), prefs (`prefs_get`, `prefs_set`), terminal
+  src/commands/     the IPC surface, thin: app, sessions (including `session_rename`,
+                    `session_archive` and `session_remove`), prefs (`prefs_get`, `prefs_set`), terminal
   src/sessions/     the live list for the window: the feed (sends only when the list
                     changed), opening through the launcher, and the file watcher
                     (path filter, debounce, watched folders)
@@ -114,7 +116,8 @@ ui/src/lib/         UI logic and types, unit-tested; dependencies point one way:
                     components -> sessions/, terminal/ -> backend/, ui/
   backend/          thin wrappers over Rust commands and Tauri plugins (types only from
                     lib): app (version), sessions (`watch_sessions`, `session_open`,
-                    `session_new`, `session_seen`, `session_rename`, `session_archive`),
+                    `session_new`, `session_seen`, `session_rename`, `session_archive`,
+                    `session_remove`),
                     prefs (`prefs_get`, `prefs_set`, the defaults), terminal (PTY
                     open/write/resize/close, open a link), folder (the system picker),
                     notify (system notifications), editor (Open in VS Code)
@@ -127,8 +130,9 @@ ui/src/lib/         UI logic and types, unit-tested; dependencies point one way:
                     which finished turn to mark as seen, who newly waits for the user;
                     visible.ts (archive, search, grouping and limit applied: the order
                     ⌘1 … ⌘9 follow) and view.svelte.ts (the sidebar's reactive view)
-    labels/         the header's Rename (what is edited and saved) and Archive / Unarchive
-                    (its label and why it is disabled)
+    labels/         the header's Rename (what is edited and saved), Archive / Unarchive
+                    (its label and why it is disabled) and Remove (the same, plus the
+                    two-step confirm in remover.svelte.ts)
     open/           opening the selected session, the pane state and its note, Open in
                     VS Code (editor.ts)
     new/            starting a session: folders, launch options split into arguments,
@@ -249,6 +253,12 @@ Pult never edits the tmux configuration and never binds keys by itself.
   header, for stopped sessions only. Archived sessions are hidden behind the "Archived (N)"
   toggle at the bottom of the list; one that runs again is listed again. The `pult` picker
   leaves archived sessions out.
+- Remove: the header button of a stopped background session (one with a job line). The
+  first click asks "Confirm remove", the second, within 4 seconds, runs Claude Code's own
+  `claude rm <job-id>`: the session leaves Claude Code's list of background sessions and
+  its worktree is deleted when Claude Code finds that safe (it refuses, and Pult shows why,
+  when the worktree holds uncommitted or unpushed work). The conversation is kept: Pult
+  lists it under History and `claude --resume` still finds it. No force option is passed.
 - Settings: Option as Meta, the terminal renderer (WebGL or DOM), notifications, and how
   many history sessions each project shows. They are kept in `~/.pult/prefs.json`.
 

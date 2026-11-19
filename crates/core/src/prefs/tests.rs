@@ -19,7 +19,7 @@ fn defaults_match_the_ui_contract() {
     let prefs = Prefs::default();
     assert_eq!(
         serde_json::to_string(&prefs).unwrap(),
-        r#"{"optionIsMeta":true,"renderer":"webgl","notifications":true,"historyPerProject":5}"#
+        r#"{"optionIsMeta":true,"renderer":"webgl","notifications":true}"#
     );
     assert_eq!(Renderer::default(), Renderer::Webgl);
 }
@@ -54,7 +54,6 @@ fn save_writes_pretty_json_that_loads_back() {
         option_is_meta: false,
         renderer: Renderer::Dom,
         notifications: false,
-        history_per_project: 12,
     };
     prefs.save(&path).unwrap();
     let text = fs::read_to_string(&path).unwrap();
@@ -66,20 +65,15 @@ fn save_writes_pretty_json_that_loads_back() {
 }
 
 #[test]
-fn save_writes_the_normalised_values() {
-    let dir = TempDir::new("prefs-save-clamped");
+fn save_no_longer_writes_the_history_count() {
+    let dir = TempDir::new("prefs-save-no-history");
     let path = dir.path().join("prefs.json");
-    let prefs = Prefs {
-        history_per_project: 0,
-        ..Prefs::default()
-    };
+    fs::write(&path, r#"{"renderer":"dom","historyPerProject":9}"#).unwrap();
+    let prefs = Prefs::load(&path);
     prefs.save(&path).unwrap();
-    assert_eq!(Prefs::load(&path).history_per_project, 1);
-    assert!(
-        fs::read_to_string(&path)
-            .unwrap()
-            .contains("\"historyPerProject\": 1")
-    );
+    let text = fs::read_to_string(&path).unwrap();
+    assert!(!text.contains("historyPerProject"), "{text:?}");
+    assert_eq!(Prefs::load(&path), prefs);
 }
 
 #[test]
@@ -95,20 +89,17 @@ fn save_reports_a_folder_it_cannot_create() {
 
 #[test]
 fn each_bad_field_falls_back_on_its_own() {
-    let good =
-        r#""optionIsMeta":false,"renderer":"dom","notifications":false,"historyPerProject":9"#;
+    let good = r#""optionIsMeta":false,"renderer":"dom","notifications":false"#;
     let all_good = Prefs {
         option_is_meta: false,
         renderer: Renderer::Dom,
         notifications: false,
-        history_per_project: 9,
     };
     assert_eq!(load_text("prefs-good", &format!("{{{good}}}")), all_good);
-    let cases: [BadField; 4] = [
+    let cases: [BadField; 3] = [
         ("optionIsMeta", "\"yes\"", |p| p.option_is_meta = true),
         ("renderer", "\"canvas\"", |p| p.renderer = Renderer::Webgl),
         ("notifications", "1", |p| p.notifications = true),
-        ("historyPerProject", "2.5", |p| p.history_per_project = 5),
     ];
     for (key, bad, fix) in cases {
         let mut expected = all_good.clone();
@@ -140,30 +131,15 @@ fn each_bad_field_falls_back_on_its_own() {
 }
 
 #[test]
-fn history_per_project_is_clamped_at_both_ends() {
-    for (raw, expected) in [
-        ("0", 1),
-        ("-3", 1),
-        ("1", 1),
-        ("50", 50),
-        ("51", 50),
-        ("99999999999", 50),
-        ("null", 5),
-        ("\"7\"", 5),
-    ] {
-        let text = format!(r#"{{"historyPerProject":{raw}}}"#);
-        let prefs = load_text("prefs-clamp", &text);
-        assert_eq!(prefs.history_per_project, expected, "{raw}");
-    }
-    let high = Prefs {
-        history_per_project: 500,
-        ..Prefs::default()
+fn an_old_file_with_the_history_count_still_loads() {
+    let text =
+        r#"{"optionIsMeta":false,"renderer":"dom","notifications":false,"historyPerProject":12}"#;
+    let expected = Prefs {
+        option_is_meta: false,
+        renderer: Renderer::Dom,
+        notifications: false,
     };
-    assert_eq!(
-        high.normalized().history_per_project,
-        HISTORY_PER_PROJECT_MAX
-    );
-    assert_eq!(Prefs::default().normalized(), Prefs::default());
+    assert_eq!(load_text("prefs-old-history", text), expected);
 }
 
 #[test]

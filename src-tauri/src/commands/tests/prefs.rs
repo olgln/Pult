@@ -1,11 +1,12 @@
 //! `prefs_get` and `prefs_set` over IPC, on a temp home: defaults without a file, a round
-//! trip through the file, clamping, an unwritable file and refused argument shapes.
+//! trip through the file, the retired history count ignored, an unwritable file and refused
+//! argument shapes.
 
 use serde_json::{Value, json};
 use tauri::test::MockRuntime;
 use tauri::webview::WebviewWindow;
 
-use pult_core::prefs::{HISTORY_PER_PROJECT_MAX, HISTORY_PER_PROJECT_MIN, Prefs, prefs_file};
+use pult_core::prefs::{Prefs, prefs_file};
 
 use super::{invoke, window_with};
 use crate::app::launcher_for;
@@ -27,12 +28,11 @@ fn window_at(home: &TempHome) -> (tauri::App<MockRuntime>, WebviewWindow<MockRun
     )
 }
 
-fn prefs(history: i64) -> Value {
+fn prefs() -> Value {
     json!({
         "optionIsMeta": false,
         "renderer": "dom",
         "notifications": false,
-        "historyPerProject": history,
     })
 }
 
@@ -43,8 +43,7 @@ fn prefs_get_without_a_file_answers_the_defaults() {
     let defaults = serde_json::to_value(Prefs::default()).unwrap();
     assert_eq!(
         defaults,
-        json!({ "optionIsMeta": true, "renderer": "webgl", "notifications": true,
-                "historyPerProject": 5 })
+        json!({ "optionIsMeta": true, "renderer": "webgl", "notifications": true })
     );
     assert_eq!(invoke(&w, "prefs_get", json!({})), Ok(defaults));
     assert!(!prefs_file(home.path()).exists());
@@ -54,7 +53,7 @@ fn prefs_get_without_a_file_answers_the_defaults() {
 fn prefs_set_saves_what_prefs_get_then_reads() {
     let home = TempHome::empty();
     let (_app, w) = window_at(&home);
-    let wanted = prefs(12);
+    let wanted = prefs();
     assert_eq!(
         invoke(&w, "prefs_set", json!({ "prefs": wanted })),
         Ok(wanted.clone())
@@ -64,15 +63,17 @@ fn prefs_set_saves_what_prefs_get_then_reads() {
 }
 
 #[test]
-fn prefs_set_clamps_an_out_of_range_count() {
+fn prefs_set_ignores_the_retired_history_count() {
     let home = TempHome::empty();
     let (_app, w) = window_at(&home);
-    let saved = invoke(&w, "prefs_set", json!({ "prefs": prefs(999) })).unwrap();
-    assert_eq!(saved["historyPerProject"], json!(HISTORY_PER_PROJECT_MAX));
-    let read = invoke(&w, "prefs_get", json!({})).unwrap();
-    assert_eq!(read["historyPerProject"], json!(HISTORY_PER_PROJECT_MAX));
-    let saved = invoke(&w, "prefs_set", json!({ "prefs": prefs(0) })).unwrap();
-    assert_eq!(saved["historyPerProject"], json!(HISTORY_PER_PROJECT_MIN));
+    let mut old = prefs();
+    old["historyPerProject"] = json!(12);
+    assert_eq!(
+        invoke(&w, "prefs_set", json!({ "prefs": old })),
+        Ok(prefs())
+    );
+    let text = std::fs::read_to_string(prefs_file(home.path())).unwrap();
+    assert!(!text.contains("historyPerProject"), "{text:?}");
 }
 
 #[test]
@@ -81,7 +82,7 @@ fn prefs_set_reports_a_file_it_cannot_write() {
     // A plain file where the folder should be: the folder cannot be made.
     std::fs::write(home.path().join(".pult"), "").unwrap();
     let (_app, w) = window_at(&home);
-    let refused = invoke(&w, "prefs_set", json!({ "prefs": prefs(5) })).unwrap_err();
+    let refused = invoke(&w, "prefs_set", json!({ "prefs": prefs() })).unwrap_err();
     let message = refused.as_str().unwrap();
     assert!(
         message.starts_with("Cannot save the settings: "),
@@ -98,11 +99,11 @@ fn prefs_set_refuses_a_bad_argument_shape() {
     let home = TempHome::empty();
     let (_app, w) = window_at(&home);
     assert!(invoke(&w, "prefs_set", json!({})).is_err());
-    assert!(invoke(&w, "prefs_set", json!({ "settings": prefs(5) })).is_err());
-    let mut wrong_type = prefs(5);
+    assert!(invoke(&w, "prefs_set", json!({ "settings": prefs() })).is_err());
+    let mut wrong_type = prefs();
     wrong_type["notifications"] = json!("yes");
     assert!(invoke(&w, "prefs_set", json!({ "prefs": wrong_type })).is_err());
-    let mut wrong_renderer = prefs(5);
+    let mut wrong_renderer = prefs();
     wrong_renderer["renderer"] = json!("canvas");
     assert!(invoke(&w, "prefs_set", json!({ "prefs": wrong_renderer })).is_err());
     assert!(invoke(&w, "prefs_set", json!({ "prefs": { "renderer": "dom" } })).is_err());

@@ -1,4 +1,4 @@
-// The header's "Archive" / "Unarchive" action: its label, and why a session cannot be archived now.
+// The "Archive" / "Unarchive" action of the header and of a row: its label, and why a session cannot be archived now.
 import { runState, type Session } from "../model/session";
 
 export type Archive = (id: string, archived: boolean) => Promise<void>;

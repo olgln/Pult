@@ -1,7 +1,7 @@
 //! One call that turns the real sources into the session list: the history index (kept in
 //! its cache), the registry of running processes with the liveness of each entry, the tmux
-//! session list, the hook records with what the user has seen, and the user's labels, merged
-//! by [`resolve`].
+//! session list, the hook records with what the user has seen, the background jobs, and the
+//! user's labels, merged by [`resolve`].
 //!
 //! A snapshot never fails as a whole. A source that cannot be read gives nothing (or, for
 //! the index, what it held before) and the reason is logged. The only file a snapshot ever
@@ -20,6 +20,7 @@ use super::model::Session;
 use super::resolve::{Sources, resolve};
 use crate::history::{Index, RefreshStats};
 use crate::hooks::state::{Seen, store};
+use crate::jobs;
 use crate::log::log;
 use crate::processes::{self, Liveness, ProcessTable, RegistryEntry};
 use crate::time::now_ms;
@@ -32,6 +33,8 @@ pub struct Paths {
     pub projects_dir: PathBuf,
     /// Claude Code's registry of running processes, `<home>/.claude/sessions`.
     pub registry_dir: PathBuf,
+    /// Claude Code's registry of background jobs, `<home>/.claude/jobs`.
+    pub jobs_dir: PathBuf,
     /// Pult's index cache, `<home>/.pult/cache/index.json`.
     pub cache_file: PathBuf,
     /// The hook records, one per conversation, `<home>/.pult/state`.
@@ -50,6 +53,7 @@ impl Paths {
         Paths {
             projects_dir: claude.join("projects"),
             registry_dir: claude.join("sessions"),
+            jobs_dir: claude.join("jobs"),
             cache_file: pult.join("cache").join("index.json"),
             state_dir: pult.join("state"),
             seen_file: pult.join("seen.json"),
@@ -107,6 +111,7 @@ impl Snapshotter {
                 .collect();
         let tmux = self.tmux_sessions();
         let hooks = store::read_dir(&self.paths.state_dir);
+        let jobs = jobs::read_dir(&self.paths.jobs_dir);
         let seen = Seen::load(&self.paths.seen_file);
         let labels = Labels::load(&self.paths.labels_file);
         resolve(&Sources {
@@ -114,6 +119,7 @@ impl Snapshotter {
             registry: &registry,
             tmux: &tmux,
             hooks: &hooks,
+            jobs: &jobs,
             seen: &seen,
             labels: &labels,
             now_ms,

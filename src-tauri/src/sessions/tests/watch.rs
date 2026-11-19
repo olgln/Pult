@@ -1,6 +1,6 @@
 //! The watcher end to end on a temporary home: real file events (FSEvents on macOS), the
-//! debounce, the session feed and a recording subscriber; hook records, the state folder
-//! appearing later and the cleanup at the start. No tmux, never the real home.
+//! debounce, the session feed and a recording subscriber; hook records, job states, the
+//! state folder appearing later and the cleanup at the start. No tmux, never the real home.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -8,13 +8,13 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use pult_core::hooks::state::HookStatus;
-use pult_core::sessions::Status;
+use pult_core::sessions::{JobState, Status};
 use pult_core::testing::hook_record;
 use pult_core::time::now_ms;
 
 use super::super::SessionFeed;
 use super::super::watch::{Timing, WatchHandle, spawn_watch, watch_feed};
-use crate::test_support::{TempHome, recording_subscriber, wait_until};
+use crate::test_support::{Lists, TempHome, recording_subscriber, wait_until};
 
 /// Short delays; no tick during a test.
 const FAST: Timing = Timing {
@@ -165,6 +165,31 @@ fn the_slow_timer_picks_up_the_state_folder_at_the_first_hook() {
     assert!(wait_until(|| lists.status(id) == Some(Status::Done)));
     home.add_hook_state(&hook_record(id, HookStatus::Working, now_ms()));
     assert!(wait_until(|| lists.status(id) == Some(Status::Working)));
+    handle.stop();
+}
+
+#[test]
+fn a_job_state_reaches_the_subscriber() {
+    let home = TempHome::with_fixtures();
+    let id = "00000000-0000-4000-8000-0000000000d1";
+    home.add_live_entry(id);
+    let job =
+        |state: &str| serde_json::json!({"state": state, "detail": "nightly", "sessionId": id});
+    home.add_job("d1d1d1d1", &job("working"));
+    let feed = SessionFeed::new(home.paths(), None);
+    let (handle, _) = start(&feed, 3);
+    let (sub, lists) = recording_subscriber();
+    feed.subscribe(sub);
+    let state = |lists: &Lists| lists.row(id).and_then(|r| r.job).map(|j| j.state);
+    assert_eq!(state(&lists), Some(JobState::Working));
+
+    home.add_job("d1d1d1d1", &job("blocked"));
+    assert!(wait_until(|| state(&lists) == Some(JobState::Blocked)));
+    assert_eq!(
+        lists.status(id),
+        Some(Status::Idle),
+        "a job never changes the status"
+    );
     handle.stop();
 }
 

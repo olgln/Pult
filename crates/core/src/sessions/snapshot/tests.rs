@@ -2,7 +2,7 @@
 //! degrade, and that only the index cache is ever written.
 
 use super::*;
-use crate::sessions::model::{Place, SessionLiveness, Status};
+use crate::sessions::model::{JobState, Place, SessionLiveness, Status};
 use crate::testing::{FakeProcesses, PrivateServer, TempDir, fixture, started_at};
 use std::collections::BTreeMap;
 use std::time::SystemTime;
@@ -107,6 +107,7 @@ fn paths_from_home() {
     let paths = Paths::from_home(Path::new("/home/dev"));
     assert_eq!(paths.projects_dir, Path::new("/home/dev/.claude/projects"));
     assert_eq!(paths.registry_dir, Path::new("/home/dev/.claude/sessions"));
+    assert_eq!(paths.jobs_dir, Path::new("/home/dev/.claude/jobs"));
     assert_eq!(
         paths.cache_file,
         Path::new("/home/dev/.pult/cache/index.json")
@@ -153,6 +154,40 @@ fn merges_history_registry_and_liveness() {
 
     // The cache now holds the three history files.
     assert_eq!(Index::load(&home.paths().cache_file).sessions().len(), 3);
+}
+
+#[test]
+fn background_jobs_are_attached_and_only_read() {
+    let home = Home::with_fixtures();
+    let mut snap = Snapshotter::new(home.paths(), None);
+    snap.snapshot(&running());
+    let put_job = |folder: &str, json: &str| {
+        let dir = home.paths().jobs_dir.join(folder);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("state.json"), json).unwrap();
+    };
+    put_job(
+        "b0000001",
+        &format!(r#"{{"state":"blocked","needs":"Approve it","sessionId":"{ID_JOB}"}}"#),
+    );
+    put_job(
+        "b0000002",
+        &format!(r#"{{"state":"done","detail":"Finished","resumeSessionId":"{ID_MESSY}"}}"#),
+    );
+    let before = home.tree();
+
+    let sessions = snap.snapshot(&running());
+    let job = row(&sessions, ID_JOB);
+    let summary = |s: &Session| s.job.as_ref().and_then(|j| j.summary.clone());
+    assert_eq!(job.job.as_ref().map(|j| j.state), Some(JobState::Blocked));
+    assert_eq!(summary(job).as_deref(), Some("Approve it"));
+    assert_eq!(job.status, Status::Working, "the registry still decides");
+    let messy = row(&sessions, ID_MESSY);
+    assert_eq!(messy.job.as_ref().map(|j| j.state), Some(JobState::Done));
+    assert_eq!(summary(messy).as_deref(), Some("Finished"));
+    assert_eq!(messy.liveness, SessionLiveness::NotRunning);
+    assert_eq!(row(&sessions, ID_RENAMED).job, None);
+    assert_eq!(home.tree(), before, "nothing is written");
 }
 
 #[test]

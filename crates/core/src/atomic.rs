@@ -4,7 +4,8 @@
 //! unique per process and call, so concurrent writers never share one), which is then
 //! renamed over the target. A rename within one folder is atomic on the same file system.
 //! Pult's own small JSON files are written with [`write_private`] and read back with
-//! [`read_json_or_default`].
+//! [`read_json_or_default`]. Other programs' files are read with [`read_small_file`], which
+//! refuses folders, FIFOs and anything huge.
 
 use serde::de::DeserializeOwned;
 use std::fs::{self, OpenOptions};
@@ -52,6 +53,16 @@ pub(crate) fn read_json_or_default<T: DeserializeOwned + Default>(path: &Path) -
         .ok()
         .and_then(|text| serde_json::from_str(&text).ok())
         .unwrap_or_default()
+}
+
+/// Reads a file of Claude Code's or Pult's, refusing anything that is not a regular file of
+/// at most `max_bytes` (a folder, a FIFO that would block, something huge).
+pub(crate) fn read_small_file(path: &Path, max_bytes: u64) -> io::Result<Vec<u8>> {
+    let meta = fs::metadata(path)?;
+    if !meta.is_file() || meta.len() > max_bytes {
+        return Err(io::Error::other("not a small regular file"));
+    }
+    fs::read(path)
 }
 
 /// Whether `name` looks like one of [`write_atomic`]'s temporary files.

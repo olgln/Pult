@@ -213,13 +213,20 @@ export class Workspace {
     if (id !== null) void this.editor.run(id);
   }
 
-  /**
-   * "Archive" / "Unarchive" in the header of the selected session; ignored while it may not
-   * be archived. The backend sends the changed list; a failure goes to the header notice.
-   */
+  /** "Archive" / "Unarchive" in the header of the selected session (see `toggleArchiveOf`). */
   async toggleArchive(): Promise<void> {
-    const session = this.list.selected;
-    if (session === null || archiveAction(session).blocked !== null) return;
+    const id = this.list.selectedId;
+    if (id !== null) await this.toggleArchiveOf(id);
+  }
+
+  /**
+   * "Archive" / "Unarchive" of session `id`, from the header or its row; it does not select
+   * the session. Ignored while it may not be archived or is not in the list. The backend sends the
+   * changed list; a failure goes to the header notice (shown while `id` is selected).
+   */
+  async toggleArchiveOf(id: string): Promise<void> {
+    const session = this.list.sessions.find((s) => s.id === id);
+    if (session === undefined || archiveAction(session).blocked !== null) return;
     try {
       await this.#archive(session.id, !session.archived);
     } catch (error) {

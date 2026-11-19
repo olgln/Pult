@@ -14,6 +14,7 @@ fn session(id: &str) -> Session {
     Session {
         id: id.into(),
         title: "Example".into(),
+        detail: None,
         project: "example".into(),
         cwd: None,
         branch: None,
@@ -29,6 +30,7 @@ fn session(id: &str) -> Session {
         tmux_session: None,
         kind: None,
         archived: false,
+        job: None,
     }
 }
 

@@ -1,6 +1,6 @@
-//! Keeps the session list live: watches Claude Code's registry and history folders and
-//! Pult's hook-state folder with `notify` and asks the [`SessionFeed`] for a fresh list when
-//! they change.
+//! Keeps the session list live: watches Claude Code's registry, history and background-job
+//! folders and Pult's hook-state folder with `notify` and asks the [`SessionFeed`] for a
+//! fresh list when they change.
 //!
 //! Threads: `notify`'s own (FSEvents on macOS) runs `Filter::accepts` (`filter`) on every
 //! event and wakes the loop only for files that can change the list; the `session-watch`
@@ -34,7 +34,7 @@ pub use debounce::Timing;
 
 use super::SessionFeed;
 use debounce::{Every, Schedule};
-use folders::FolderWatch;
+use folders::{FOLDERS, FolderWatch};
 
 /// How often the watch removes old hook records.
 pub const CLEANUP_EVERY: Duration = Duration::from_secs(60 * 60);
@@ -131,7 +131,7 @@ pub fn watch_feed(feed: SessionFeed, timing: Timing) -> Option<WatchHandle> {
         move || {
             feed.refresh();
         },
-        |n| log(format!("watch: started, {n} of 3 folders watched")),
+        |n| log(format!("watch: started, {n} of {FOLDERS} folders watched")),
         move || {
             if cleanup.due(Instant::now()) {
                 cleaner.cleanup();

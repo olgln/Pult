@@ -10,8 +10,10 @@ use crate::sessions::model::{Place, ProcessKind, Status};
 
 mod activity;
 mod hooks;
+mod job;
 mod process;
 mod project;
+mod stub;
 mod title;
 
 const ID_A: &str = "0a1b2c3d-1111-4aaa-8bbb-000000000001";
@@ -35,6 +37,7 @@ fn history(id: &str) -> IndexedSession {
             ai_title: Some("Fix the login flow".to_string()),
             last_timestamp: Some("2026-03-01T09:30:00Z".to_string()),
             records: 3,
+            messages: 2,
             ..TranscriptMeta::default()
         },
     }
@@ -80,6 +83,7 @@ fn run(
         registry,
         tmux,
         hooks: &[],
+        jobs: &[],
         seen: &Seen::default(),
         labels: &Labels::default(),
         now_ms: T0,
@@ -150,9 +154,10 @@ fn rows_are_ordered_by_project_then_newest_then_id() {
 }
 
 /// The fields of `Session` in `ui/src/lib/sessions/model/session.ts`.
-const UI_FIELDS: [&str; 11] = [
+const UI_FIELDS: [&str; 13] = [
     "id",
     "title",
+    "detail",
     "project",
     "branch",
     "status",
@@ -162,6 +167,7 @@ const UI_FIELDS: [&str; 11] = [
     "error",
     "subagents",
     "archived",
+    "job",
 ];
 
 #[test]
@@ -174,6 +180,7 @@ fn serializes_with_the_ui_field_names() {
     let expected = serde_json::json!({
         "id": ID_A,
         "title": "Fix the login flow",
+        "detail": null,
         "project": "acme-api",
         "cwd": CWD,
         "branch": "main",
@@ -189,6 +196,7 @@ fn serializes_with_the_ui_field_names() {
         "tmuxSession": "pult-1",
         "kind": "interactive",
         "archived": false,
+        "job": null,
     });
     assert_eq!(json, expected);
     let object = json.as_object().unwrap();

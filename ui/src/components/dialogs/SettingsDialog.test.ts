@@ -20,7 +20,7 @@ function setup(props: Partial<{ error: string | null; initial: Prefs }> = {}) {
 const box = (name: string) => screen.getByRole<HTMLInputElement>("checkbox", { name });
 const radio = (name: string) => screen.getByRole<HTMLInputElement>("radio", { name });
 const history = () =>
-  screen.getByRole<HTMLInputElement>("spinbutton", { name: "Stopped sessions shown per project" });
+  screen.getByRole<HTMLInputElement>("spinbutton", { name: "History sessions shown per project" });
 const save = () => screen.getByRole<HTMLButtonElement>("button", { name: "Save" });
 const META = "Option key is Meta in the terminal";
 const NOTIFY = "Notify when a session needs you";

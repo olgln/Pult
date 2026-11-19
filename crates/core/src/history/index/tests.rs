@@ -412,3 +412,26 @@ fn a_transcript_name_is_an_id_dot_jsonl() {
     let odd = Path::new(OsStr::from_bytes(b"a\xff.jsonl"));
     assert_eq!(transcript_id(odd), None);
 }
+
+#[test]
+fn a_cache_from_before_the_message_count_is_read_again() {
+    let dir = Scratch::new();
+    dir.put(PROJECT, &file(ID_A), BASIC);
+    let mut index = Index::default();
+    refresh(&mut index, &dir);
+    index.save(&dir.cache()).unwrap();
+    // The same cache as version 1 wrote it: no `messages` in the facts.
+    let mut old: Value = serde_json::from_slice(&fs::read(dir.cache()).unwrap()).unwrap();
+    old["version"] = 1.into();
+    for session in old["sessions"].as_array_mut().unwrap() {
+        session["meta"].as_object_mut().unwrap().remove("messages");
+    }
+    fs::write(dir.cache(), old.to_string()).unwrap();
+
+    let mut loaded = Index::load(&dir.cache());
+    assert_eq!(loaded, Index::default());
+    let stats = refresh(&mut loaded, &dir);
+    assert_eq!(stats.added, 1);
+    assert_eq!(loaded.sessions()[0].meta.messages, read(BASIC).messages);
+    assert!(read(BASIC).messages > 0);
+}

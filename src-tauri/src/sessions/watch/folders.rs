@@ -1,7 +1,7 @@
-//! The `notify` watcher on the registry, history and hook-state folders: watching the
-//! folders that exist, picking up missing ones later (the state folder usually appears only
-//! when the first hook fires), dropping ones that disappeared. Errors are logged, never
-//! fatal.
+//! The `notify` watcher on the registry, history, hook-state and background-job folders:
+//! watching the folders that exist, picking up missing ones later (the state folder usually
+//! appears only when the first hook fires, the jobs folder with the first background job),
+//! dropping ones that disappeared. Errors are logged, never fatal.
 
 use std::path::PathBuf;
 use std::sync::mpsc::Sender;
@@ -14,13 +14,16 @@ use pult_core::sessions::Paths;
 use super::Wake;
 use super::filter::Filter;
 
-/// The `notify` watcher and which of the three folders it watches.
+/// How many folders the watch covers: registry, history, hook state, background jobs.
+pub const FOLDERS: usize = 4;
+
+/// The `notify` watcher and which of the [`FOLDERS`] folders it watches.
 pub struct FolderWatch {
     watcher: Option<RecommendedWatcher>,
     filter: Arc<Mutex<Filter>>,
     wake: Sender<Wake>,
     /// The folder, how to watch it, whether it is watched now.
-    folders: [(PathBuf, RecursiveMode, bool); 3],
+    folders: [(PathBuf, RecursiveMode, bool); FOLDERS],
 }
 
 impl FolderWatch {
@@ -38,13 +41,14 @@ impl FolderWatch {
                 ),
                 (paths.projects_dir.clone(), RecursiveMode::Recursive, false),
                 (paths.state_dir.clone(), RecursiveMode::NonRecursive, false),
+                (paths.jobs_dir.clone(), RecursiveMode::Recursive, false),
             ],
         };
         watch.ensure();
         watch
     }
 
-    /// How many of the three folders (registry, history, hook state) are watched.
+    /// How many of the [`FOLDERS`] folders (registry, history, hook state, jobs) are watched.
     pub fn watching(&self) -> usize {
         self.folders.iter().filter(|(_, _, on)| *on).count()
     }

@@ -53,6 +53,7 @@
     now={clock.now}
     hints={hints.shown && !workspace.shortcutsPaused}
     onselect={(id) => workspace.choose(id)}
+    onarchive={(id) => void workspace.toggleArchiveOf(id)}
     onnew={() => (workspace.creating = true)}
     onsettings={() => workspace.openSettings()}
     {version}

@@ -1,4 +1,5 @@
-//! The private tmux server really is private, and is gone after the test; folder names.
+//! The private tmux server really is private, and is gone after the test; folder names; a
+//! fake home's job is where the core reads it.
 
 use super::*;
 use std::fs;
@@ -58,4 +59,18 @@ fn names_lists_a_folder_sorted() {
     fs::write(dir.path().join(".a.tmp"), "").unwrap();
     fs::create_dir(dir.path().join("c")).unwrap();
     assert_eq!(names(dir.path()), [".a.tmp", "b.json", "c"]);
+}
+
+#[test]
+fn a_fake_home_job_is_read_by_the_core() {
+    let home = FakeHome::new("jobs");
+    let state = serde_json::json!({"state": "working", "detail": "first", "sessionId": "s-1"});
+    home.add_job("j-1", &state);
+    home.add_job(
+        "j-1",
+        &serde_json::json!({"state": "done", "sessionId": "s-1"}),
+    );
+    let jobs = crate::jobs::read_dir(&home.paths().jobs_dir);
+    assert_eq!(jobs.len(), 1);
+    assert_eq!(jobs[0].state, crate::jobs::JobState::Done);
 }

@@ -1,8 +1,8 @@
-// Tests for a titled group of sessions: heading, count, list semantics, selection, the "Show all" button, ⌘-digits.
+// Tests for a titled group of sessions: heading, count, list semantics, selection, the "Show all" button, ⌘-digits, the rows' archive buttons and detail lines.
 import { fireEvent, render, screen, within } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
 import SessionGroup from "./SessionGroup.svelte";
-import { NOW, makeSession } from "../../testing/session";
+import { NOW, makeSession, stoppedSession } from "../../testing/session";
 
 const sessions = [
   makeSession({ id: "a", title: "First" }),
@@ -78,5 +78,20 @@ describe("SessionGroup", () => {
     render(SessionGroup, { ...base, title: "acme-api", rows: sessions, count: 8, limitHides: 6 });
     await fireEvent.click(screen.getByRole("button", { name: "Show all (8)" }));
     expect(screen.getByRole("button", { name: "Show all (8)" })).toBeTruthy();
+  });
+
+  it("gives its rows the archive handler and their detail lines by id", async () => {
+    const onarchive = vi.fn();
+    const rows = [
+      stoppedSession({ id: "a", title: "Same", detail: "First prompt" }),
+      stoppedSession({ id: "b", title: "Other", detail: "Not shown" }),
+    ];
+    const ambiguous = new Set(["a"]);
+    render(SessionGroup, { ...base, title: "acme-api", rows, count: 2, onarchive, ambiguous });
+    const details = [...document.querySelectorAll(".detail")].map((e) => e.textContent);
+    expect(details).toEqual(["First prompt"]);
+    const [first] = screen.getAllByRole("button", { name: "Archive" });
+    await fireEvent.click(first!);
+    expect(onarchive).toHaveBeenCalledExactlyOnceWith("a");
   });
 });

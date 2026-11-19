@@ -1,4 +1,4 @@
-//! A row's title: which source wins, and how its text is cleaned up.
+//! A row's title and detail line: which source wins, and how their text is cleaned up.
 
 use crate::history::IndexedSession;
 use crate::text;
@@ -24,12 +24,18 @@ pub(super) fn title(
     ]
     .into_iter()
     .flatten()
-    .find_map(one_line)
+    .find_map(text::one_line)
     .unwrap_or_else(|| UNTITLED.to_string())
 }
 
-/// The text on one line with runs of whitespace collapsed; `None` when nothing is left.
-fn one_line(raw: &str) -> Option<String> {
-    let line = text::collapse(raw);
-    (!line.is_empty()).then_some(line)
+/// A second line that tells apart rows with the same title (one named conversation continued
+/// through `/clear` leaves many files with one `custom-title`): the first of the generated
+/// title (`ai-title`) and the first prompt that is not empty and differs from `title`.
+pub(super) fn detail(title: &str, history: Option<&IndexedSession>) -> Option<String> {
+    let meta = history.map(|h| &h.meta)?;
+    [meta.ai_title.as_deref(), meta.first_prompt.as_deref()]
+        .into_iter()
+        .flatten()
+        .filter_map(text::one_line)
+        .find(|line| line != title)
 }

@@ -31,6 +31,7 @@ fn not_running() -> Session {
     Session {
         id: ID.to_string(),
         title: "Fix the login bug".to_string(),
+        detail: None,
         project: "acme-api".to_string(),
         cwd: Some(CWD.to_string()),
         branch: Some("main".to_string()),
@@ -46,6 +47,7 @@ fn not_running() -> Session {
         tmux_session: None,
         kind: None,
         archived: false,
+        job: None,
     }
 }
 

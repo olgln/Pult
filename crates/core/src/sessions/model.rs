@@ -93,6 +93,18 @@ pub enum SessionLiveness {
 /// registry's own.
 pub use crate::processes::ProcessKind;
 
+/// The state of the background job on a session; one type with the job registry's own.
+pub use crate::jobs::JobState;
+
+/// What Claude Code's registry of background jobs says about the conversation (`Job` in
+/// `ui/src/lib/sessions/model/session.ts`). Says nothing about whether a process runs it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionJob {
+    pub state: JobState,
+    /// What a blocked job needs, a finished job's result, else its status line; one line.
+    pub summary: Option<String>,
+}
+
 /// What a working session is doing right now, e.g. `Bash` + `npm run build`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Doing {
@@ -108,6 +120,9 @@ pub struct Session {
     /// The conversation id (`session_id`).
     pub id: String,
     pub title: String,
+    /// A second line to tell apart rows with the same title: the generated title or the first
+    /// prompt, whichever comes first and differs from `title`; `None` when none does.
+    pub detail: Option<String>,
     /// Display name of the project folder.
     pub project: String,
     pub cwd: Option<String>,
@@ -136,6 +151,9 @@ pub struct Session {
     /// The user archived it in Pult (`<home>/.pult/sessions.json`): the CLI picker leaves it
     /// out and the app lists it apart. Says nothing about whether a process runs it.
     pub archived: bool,
+    /// The background job on this conversation, from `<home>/.claude/jobs`; `None` when no
+    /// job is on it. Never changes `status` or `liveness`.
+    pub job: Option<SessionJob>,
 }
 
 #[cfg(test)]

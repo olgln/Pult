@@ -11,7 +11,7 @@ mod terminal;
 use std::time::{Duration, Instant};
 
 pub use home::TempHome;
-pub use sessions::recording_subscriber;
+pub use sessions::{Lists, recording_subscriber};
 pub use terminal::{Messages, Recorder, exited, output, recording_channel};
 
 /// Polls `check` every 10 ms until it returns true or 5 s pass; then whether it holds.

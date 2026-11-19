@@ -1,6 +1,6 @@
 //! Collapsing whitespace and cutting by characters.
 
-use super::{collapse, collapse_by, cut, cut_with_ellipsis};
+use super::{collapse, collapse_by, cut, cut_with_ellipsis, one_line};
 
 #[test]
 fn collapse_joins_words_with_one_space() {
@@ -10,6 +10,13 @@ fn collapse_joins_words_with_one_space() {
     assert_eq!(collapse(""), "");
     // Unicode whitespace counts too.
     assert_eq!(collapse("a\u{a0}\u{2003}b"), "a b");
+}
+
+#[test]
+fn one_line_is_none_when_nothing_is_left() {
+    assert_eq!(one_line("  a \n b "), Some("a b".to_string()));
+    assert_eq!(one_line(" \n\t "), None);
+    assert_eq!(one_line(""), None);
 }
 
 #[test]

@@ -4,6 +4,7 @@ use super::*;
 const BASIC: &str = include_str!("../../../tests/fixtures/transcripts/basic.jsonl");
 const RENAMED: &str = include_str!("../../../tests/fixtures/transcripts/renamed.jsonl");
 const MESSY: &str = include_str!("../../../tests/fixtures/transcripts/messy.jsonl");
+const STUB: &str = include_str!("../../../tests/fixtures/transcripts/stub.jsonl");
 
 fn read(text: &str) -> TranscriptMeta {
     read_meta(text.as_bytes()).unwrap()
@@ -33,6 +34,7 @@ fn reads_a_plain_session() {
         Some("2026-03-14T09:21:40.512Z")
     );
     assert_eq!(meta.records, 15);
+    assert_eq!(meta.messages, 8);
 }
 
 #[test]
@@ -46,6 +48,7 @@ fn last_title_of_each_kind_wins() {
     );
     assert_eq!(meta.cwd.as_deref(), Some("/home/dev/acme-api-export"));
     assert_eq!(meta.git_branch.as_deref(), Some("feature/csv-export"));
+    assert_eq!(meta.messages, 3);
 }
 
 #[test]
@@ -65,6 +68,30 @@ fn survives_a_messy_file() {
         Some("2026-05-02T18:00:00.000Z")
     );
     assert_eq!(meta.records, 12);
+    // The cut `user` line is not a record, so not a message.
+    assert_eq!(meta.messages, 7);
+}
+
+#[test]
+fn a_stub_with_only_titles_has_no_messages() {
+    let meta = read(STUB);
+    assert_eq!(meta.custom_title.as_deref(), Some("acme nightly"));
+    assert_eq!((meta.records, meta.messages), (2, 0));
+    assert_eq!((meta.cwd, meta.first_prompt), (None, None));
+}
+
+#[test]
+fn only_user_and_assistant_records_are_messages() {
+    let lines = [
+        r#"{"type":"user","isMeta":true}"#,
+        r#"{"type":"assistant","message":{"role":"assistant","content":[]}}"#,
+        r#"{"type":"system"}"#,
+        r#"{"type":"summary","summary":"user"}"#,
+        r#"{"type":["user"]}"#,
+        r#"{"message":{"type":"assistant"}}"#,
+    ];
+    let meta = read(&lines.join("\n"));
+    assert_eq!((meta.records, meta.messages), (6, 2));
 }
 
 #[test]
@@ -264,18 +291,22 @@ fn merge_keeps_older_values_the_newer_part_lacks() {
         git_branch: Some("main".into()),
         last_timestamp: Some("2026-01-01T00:00:00Z".into()),
         records: u64::MAX,
+        messages: u64::MAX,
     };
     let newer = TranscriptMeta {
         first_prompt: Some("later".into()),
         records: 1,
+        messages: 1,
         ..TranscriptMeta::default()
     };
     let merged = merge(older.clone(), newer);
     assert_eq!(merged.first_prompt.as_deref(), Some("first"));
     assert_eq!(merged.records, u64::MAX);
+    assert_eq!(merged.messages, u64::MAX);
     assert_eq!(
         TranscriptMeta {
             records: older.records,
+            messages: older.messages,
             ..merged
         },
         older

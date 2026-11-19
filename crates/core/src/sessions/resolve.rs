@@ -1,5 +1,6 @@
 //! Merges the sources Pult reads (the history index, the registry of running processes, the
-//! tmux session list, the hook records and the user's labels) into one row per conversation. Pure: no I/O; the
+//! tmux session list, the hook records, the background-job registry and the user's labels)
+//! into one row per conversation. Pure: no I/O; the
 //! caller gives the time.
 //!
 //! A row is live only when a registry entry that passed [`crate::processes::is_alive`] claims
@@ -10,6 +11,13 @@
 //! This file only puts a row together; each field's rule lives in its own module: `title`,
 //! `project` (display names), `process` (which claim describes the row, its place, liveness
 //! and status without hooks), `hooks` (what the hook records add) and `activity` (times).
+//!
+//! A conversation known only from a history file with no conversation in it (no `user` or
+//! `assistant` record, e.g. a stub holding only titles) gets no row unless something may run
+//! it: there is nothing to open or resume. A background job on it keeps it listed.
+//!
+//! A background job never creates a row either, and never changes a row's status or
+//! liveness (those stay with the registry and the hooks); it only fills in `job`.
 //!
 //! Hook records never create a row and never change the place, pids or tmux session of a
 //! claimed row; see `hooks` for how they change its status.
@@ -24,9 +32,10 @@ use std::cmp::Reverse;
 use std::collections::HashMap;
 
 use super::labels::Labels;
-use super::model::{Session, SessionLiveness};
+use super::model::{Session, SessionJob, SessionLiveness};
 use crate::history::IndexedSession;
 use crate::hooks::state::{HookState, Seen};
+use crate::jobs::Job;
 use crate::processes::{Liveness, RegistryEntry};
 use crate::tmux::SessionInfo;
 use activity::{history_rank, last_activity};
@@ -48,6 +57,8 @@ pub struct Sources<'a> {
     pub tmux: &'a [SessionInfo],
     /// The hook records, one per conversation (`hooks::state::store::read_dir`).
     pub hooks: &'a [HookState],
+    /// The background jobs, one per conversation (`jobs::read_dir`).
+    pub jobs: &'a [Job],
     /// Which finished turns the user has seen.
     pub seen: &'a Seen,
     /// The titles and archive the user keeps in Pult.
@@ -61,6 +72,11 @@ pub fn resolve(sources: &Sources) -> Vec<Session> {
     let history = history_by_id(sources.history);
     let claims = claims_by_id(sources.registry);
     let hooks = hooks_by_id(sources.hooks);
+    let jobs: HashMap<&str, &Job> = sources
+        .jobs
+        .iter()
+        .map(|job| (job.session_id.as_str(), job))
+        .collect();
     let names = ProjectNames::new(sources.history);
     let mut ids: Vec<&str> = history.keys().chain(claims.keys()).copied().collect();
     ids.sort_unstable();
@@ -70,8 +86,15 @@ pub fn resolve(sources: &Sources) -> Vec<Session> {
         .map(|id| {
             let claims = claims.get(id).map_or(&[][..], Vec::as_slice);
             let hook = hooks.get(id).copied();
-            build_row(id, history.get(id).copied(), claims, hook, sources, &names)
+            let job = jobs.get(id).copied();
+            let history = history.get(id).copied();
+            (
+                history,
+                build_row(id, history, claims, hook, job, sources, &names),
+            )
         })
+        .filter(|(history, row)| !is_empty_stub(*history, row))
+        .map(|(_, row)| row)
         .collect();
     rows.sort_by(|a, b| sort_key(a).cmp(&sort_key(b)));
     rows
@@ -80,6 +103,14 @@ pub fn resolve(sources: &Sources) -> Vec<Session> {
 /// The output order: project, then newest activity first, then id.
 fn sort_key(row: &Session) -> (&str, Reverse<u64>, &str) {
     (&row.project, Reverse(row.since), &row.id)
+}
+
+/// A row nothing may run and no job is on whose history holds no conversation: it is left
+/// out.
+fn is_empty_stub(history: Option<&IndexedSession>, row: &Session) -> bool {
+    row.liveness == SessionLiveness::NotRunning
+        && row.job.is_none()
+        && history.is_none_or(|h| h.meta.messages == 0)
 }
 
 /// One history file per conversation; when two files share an id, the newest wins.
@@ -100,6 +131,7 @@ fn build_row(
     history: Option<&IndexedSession>,
     claims: &[Claim],
     hook: Option<&HookState>,
+    job: Option<&Job>,
     sources: &Sources,
     names: &ProjectNames,
 ) -> Session {
@@ -116,9 +148,11 @@ fn build_row(
     let cwd = history
         .and_then(|h| h.meta.cwd.clone())
         .or_else(|| primary.and_then(|c| c.entry.cwd.clone()));
+    let title = title::title(sources.labels.title(id), history, live_name);
     Session {
         id: id.to_string(),
-        title: title::title(sources.labels.title(id), history, live_name),
+        detail: title::detail(&title, history),
+        title,
         project: names.name(cwd.as_deref(), history.map(|h| h.project_dir.as_str())),
         cwd,
         branch: history.and_then(|h| h.meta.git_branch.clone()),
@@ -134,6 +168,10 @@ fn build_row(
         tmux_session: located.and_then(|l| l.tmux_session),
         kind: primary.map(|c| c.entry.kind),
         archived: sources.labels.is_archived(id),
+        job: job.map(|job| SessionJob {
+            state: job.state,
+            summary: job.summary.clone(),
+        }),
     }
 }
 

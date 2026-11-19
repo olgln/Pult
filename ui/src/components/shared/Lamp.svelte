@@ -74,15 +74,20 @@
     animation: spin var(--spin-period) linear infinite;
   }
 
-  /* Done: a mint check. */
+  /* Done: a lemon disc with a dark check, steady (no glow), so it stands out from idle. */
+  .lamp--done {
+    border-radius: 50%;
+    background: var(--color-done);
+  }
+
   .lamp--done::before {
     content: "";
     position: absolute;
-    left: 2px;
-    top: 1px;
-    width: 5px;
-    height: 8px;
-    border: solid var(--color-mint);
+    left: 4px;
+    top: 2px;
+    width: 3px;
+    height: 6px;
+    border: solid var(--color-graphite);
     border-width: 0 2px 2px 0;
     transform: rotate(40deg);
   }

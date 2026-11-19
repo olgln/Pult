@@ -1,5 +1,6 @@
 //! When the watch loop refreshes: a burst of events is debounced, and a slow timer fires
-//! when nothing happens. Pure: every method takes the current time.
+//! when nothing happens; [`Every`] spaces out rarer work (the hourly cleanup). Pure: every
+//! method takes the current time.
 
 use std::time::{Duration, Instant};
 
@@ -100,5 +101,31 @@ impl Schedule {
             self.next_tick = now + self.timing.tick;
         }
         due
+    }
+}
+
+/// Work that runs at most once per period: due at the first call, then again once the
+/// period has passed since it was last due. Pure: takes the current time.
+#[derive(Debug, Clone, Copy)]
+pub struct Every {
+    period: Duration,
+    last: Option<Instant>,
+}
+
+impl Every {
+    pub fn new(period: Duration) -> Self {
+        Every { period, last: None }
+    }
+
+    /// Whether the work is due at `now`; when it is, the period starts again from `now`.
+    pub fn due(&mut self, now: Instant) -> bool {
+        if self
+            .last
+            .is_some_and(|last| now.saturating_duration_since(last) < self.period)
+        {
+            return false;
+        }
+        self.last = Some(now);
+        true
     }
 }

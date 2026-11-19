@@ -1,13 +1,18 @@
 //! The watcher end to end on a temporary home: real file events (FSEvents on macOS), the
-//! debounce, the session feed and a recording subscriber. No tmux, never the real home.
+//! debounce, the session feed and a recording subscriber; hook records, the state folder
+//! appearing later and the cleanup at the start. No tmux, never the real home.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::time::Duration;
 
-use super::super::SessionFeed;
+use pult_core::hooks::state::HookStatus;
+use pult_core::sessions::Status;
+use pult_core::testing::hook_record;
+
 use super::super::watch::{Timing, WatchHandle, spawn_watch, watch_feed};
+use super::super::{SessionFeed, now_ms};
 use crate::test_support::{TempHome, recording_subscriber, wait_until};
 
 /// Short delays; no tick during a test.
@@ -17,8 +22,9 @@ const FAST: Timing = Timing {
     tick: Duration::from_secs(60),
 };
 
-/// Starts the watcher on `feed`, counting refreshes; returns once both folders are watched.
-fn start(feed: &SessionFeed) -> (WatchHandle, Arc<AtomicUsize>) {
+/// Starts the watcher on `feed`, counting refreshes; returns once it is set up, checking
+/// that `folders` folders are watched.
+fn start(feed: &SessionFeed, folders: usize) -> (WatchHandle, Arc<AtomicUsize>) {
     let refreshes = Arc::new(AtomicUsize::new(0));
     let (count, f) = (refreshes.clone(), feed.clone());
     let (ready, is_ready) = mpsc::channel();
@@ -30,9 +36,10 @@ fn start(feed: &SessionFeed) -> (WatchHandle, Arc<AtomicUsize>) {
             count.fetch_add(1, Ordering::SeqCst);
         },
         move |n| ready.send(n).unwrap(),
+        || {},
     )
     .expect("watch thread");
-    assert_eq!(is_ready.recv_timeout(Duration::from_secs(5)), Ok(2));
+    assert_eq!(is_ready.recv_timeout(Duration::from_secs(5)), Ok(folders));
     (handle, refreshes)
 }
 
@@ -40,7 +47,7 @@ fn start(feed: &SessionFeed) -> (WatchHandle, Arc<AtomicUsize>) {
 fn file_changes_reach_the_subscriber_once_and_noise_does_not() {
     let home = TempHome::with_fixtures();
     let feed = SessionFeed::new(home.paths(), None);
-    let (handle, refreshes) = start(&feed);
+    let (handle, refreshes) = start(&feed, 2);
 
     let (sub, lists) = recording_subscriber();
     feed.subscribe(sub);
@@ -90,6 +97,7 @@ fn a_home_without_claude_folders_starts_and_stops_cleanly() {
         FAST,
         || {},
         move |n| ready.send(n).unwrap(),
+        || {},
     )
     .unwrap();
     assert_eq!(is_ready.recv_timeout(Duration::from_secs(5)), Ok(0));
@@ -114,5 +122,58 @@ fn the_slow_timer_picks_up_a_folder_created_later() {
     home.add_live_entry(id);
     assert!(lists.wait_for(2));
     assert_eq!(lists.ids(), [id]);
+    handle.stop();
+}
+
+#[test]
+fn a_hook_record_reaches_the_subscriber() {
+    let home = TempHome::with_fixtures();
+    let id = "00000000-0000-4000-8000-0000000000c2";
+    home.add_live_entry(id);
+    std::fs::create_dir_all(home.paths().state_dir).unwrap();
+    let feed = SessionFeed::new(home.paths(), None);
+    let (handle, _) = start(&feed, 3);
+    let (sub, lists) = recording_subscriber();
+    feed.subscribe(sub);
+    assert_eq!(lists.status(id), Some(Status::Idle));
+
+    home.add_hook_state(&hook_record(id, HookStatus::Working, now_ms()));
+    assert!(wait_until(|| lists.status(id) == Some(Status::Working)));
+    home.add_hook_state(&hook_record(id, HookStatus::Done, now_ms()));
+    assert!(wait_until(|| lists.status(id) == Some(Status::Done)));
+    handle.stop();
+}
+
+#[test]
+fn the_slow_timer_picks_up_the_state_folder_at_the_first_hook() {
+    let home = TempHome::with_fixtures();
+    let id = "00000000-0000-4000-8000-0000000000c3";
+    home.add_live_entry(id);
+    let feed = SessionFeed::new(home.paths(), None);
+    let ticking = Timing {
+        tick: Duration::from_millis(50),
+        ..FAST
+    };
+    let handle = watch_feed(feed.clone(), ticking).unwrap();
+    let (sub, lists) = recording_subscriber();
+    feed.subscribe(sub);
+    assert_eq!(lists.status(id), Some(Status::Idle));
+
+    // The first hook creates the folder and its first record together.
+    home.add_hook_state(&hook_record(id, HookStatus::Done, now_ms()));
+    assert!(wait_until(|| lists.status(id) == Some(Status::Done)));
+    home.add_hook_state(&hook_record(id, HookStatus::Working, now_ms()));
+    assert!(wait_until(|| lists.status(id) == Some(Status::Working)));
+    handle.stop();
+}
+
+#[test]
+fn the_watch_removes_old_hook_records_when_it_starts() {
+    let home = TempHome::empty();
+    let id = "00000000-0000-4000-8000-0000000000c4";
+    home.add_hook_state(&hook_record(id, HookStatus::Done, 1_000));
+    let feed = SessionFeed::new(home.paths(), None);
+    let handle = watch_feed(feed, FAST).unwrap();
+    assert!(wait_until(|| !home.hook_file(id).exists()));
     handle.stop();
 }

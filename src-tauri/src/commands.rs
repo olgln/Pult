@@ -2,9 +2,10 @@
 //! its arguments and makes one call into `terminal`, `sessions` or `pult-core`.
 //!
 //! - `app`: `app_version`.
-//! - `sessions`: `watch_sessions`, `session_open`, `session_new`. The open commands answer
-//!   with `pult_core::launch::Opened` as JSON, tagged by `result` (`attach`, `elsewhere`,
-//!   `unknown`); `Err` only for internal failures.
+//! - `sessions`: `watch_sessions`, `session_open`, `session_new`, `session_seen`. The open
+//!   commands answer with `pult_core::launch::Opened` as JSON, tagged by `result` (`attach`,
+//!   `elsewhere`, `unknown`); `Err` only for internal failures. `session_seen` answers
+//!   nothing, or `Err` when the seen file cannot be written.
 //! - `terminal`: `terminal_open`, `terminal_write`, `terminal_resize`, `terminal_close`,
 //!   `open_link`. Output travels as raw bytes over a channel (see `terminal::channel_sink`).
 //!
@@ -22,6 +23,7 @@ pub fn handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + 
         app::app_version,
         sessions::session_open,
         sessions::session_new,
+        sessions::session_seen,
         terminal::terminal_open,
         terminal::terminal_write,
         terminal::terminal_resize,

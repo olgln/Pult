@@ -1,4 +1,5 @@
-//! Commands of the session list: the live list, and opening or starting a session.
+//! Commands of the session list: the live list, opening or starting a session, and marking
+//! a finished turn as seen.
 
 use std::path::Path;
 
@@ -38,4 +39,14 @@ pub fn session_new(
     extra: Vec<String>,
 ) -> Result<Opened, String> {
     Ok(new_session(&feed, &launcher, Path::new(&cwd), &extra))
+}
+
+/// The user looked at conversation `id`: a finished turn shows as idle from now on, and the
+/// changed list is sent at once. `Err` (logged) when the seen file cannot be written.
+#[tauri::command(async)]
+pub fn session_seen(feed: State<'_, SessionFeed>, id: String) -> Result<(), String> {
+    feed.mark_seen(&id).map_err(|err| {
+        log(format!("sessions: cannot mark {id} as seen: {err}"));
+        format!("cannot mark the session as seen: {err}")
+    })
 }

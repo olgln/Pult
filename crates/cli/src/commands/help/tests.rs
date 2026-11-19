@@ -22,5 +22,10 @@ fn help_lists_the_commands_and_options() {
     assert!(out.contains("list --json"));
     assert!(out.contains("-h, --help"));
     assert!(out.contains("-V, --version"));
+    assert!(out.contains("pult hooks status | install [--yes] | uninstall [--yes]"));
+    for line in ["hooks status ", "hooks install ", "hooks uninstall "] {
+        assert!(out.contains(line), "{line}");
+    }
+    assert!(out.contains("hook               Used by Claude Code hooks; not for manual use"));
     assert!(err.is_empty());
 }

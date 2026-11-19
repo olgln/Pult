@@ -2,11 +2,11 @@
 
 use std::path::{Path, PathBuf};
 
-use notify::event::{AccessKind, CreateKind, Flag, ModifyKind};
+use notify::event::{AccessKind, CreateKind, Flag, ModifyKind, RenameMode};
 use notify::{Event, EventKind};
 use pult_core::sessions::Paths;
 
-use super::super::filter::{Filter, is_registry_name};
+use super::super::filter::{Filter, is_record_name, is_registry_name};
 use crate::test_support::TempHome;
 
 #[test]
@@ -25,6 +25,60 @@ fn registry_names_are_digits_dot_json() {
     ] {
         assert!(!is_registry_name(bad), "{bad}");
     }
+}
+
+#[test]
+fn record_names_are_visible_dot_json() {
+    for good in [
+        "00000000-0000-4000-8000-000000000001.json",
+        "a.json",
+        "a.b.json",
+    ] {
+        assert!(is_record_name(good), "{good}");
+    }
+    for bad in [
+        ".json",
+        ".hidden.json",
+        ".a.json.4242-0.tmp",
+        "a.json.4242-0.tmp",
+        "a.jsonl",
+        "a",
+    ] {
+        assert!(!is_record_name(bad), "{bad}");
+    }
+}
+
+#[test]
+fn the_filter_keeps_hook_records_directly_in_the_state_folder() {
+    let home = Path::new("/nonexistent/home");
+    let f = Filter::new(&Paths::from_home(home));
+    let state = home.join(".pult/state");
+    assert!(f.is_relevant(&state.join("abc.json")));
+    for irrelevant in [
+        state.clone(),
+        state.join(".abc.json.4242-0.tmp"),
+        state.join("sub/abc.json"),
+        state.join("abc.jsonl"),
+        home.join(".pult/seen.json"),
+        home.join(".pult/abc.json"),
+    ] {
+        assert!(!f.is_relevant(&irrelevant), "{}", irrelevant.display());
+    }
+}
+
+#[test]
+fn a_rename_from_a_temp_file_counts_for_its_final_path() {
+    let home = Path::new("/nonexistent/home");
+    let f = Filter::new(&Paths::from_home(home));
+    let state = home.join(".pult/state");
+    let temp = state.join(".abc.json.4242-0.tmp");
+    let rename = EventKind::Modify(ModifyKind::Name(RenameMode::Both));
+    let event = Event::new(rename)
+        .add_path(temp.clone())
+        .add_path(state.join("abc.json"));
+    assert!(f.accepts(&event));
+    assert!(!f.accepts(&Event::new(rename).add_path(temp.clone())));
+    assert!(!f.accepts(&Event::new(EventKind::Create(CreateKind::File)).add_path(temp)));
 }
 
 #[test]
@@ -61,10 +115,14 @@ fn the_filter_matches_real_paths_of_existing_folders() {
     let home = TempHome::empty();
     let p = home.paths();
     std::fs::create_dir_all(&p.registry_dir).unwrap();
+    std::fs::create_dir_all(&p.state_dir).unwrap();
     let f = Filter::new(&p);
     let real = p.registry_dir.canonicalize().unwrap();
     assert!(f.is_relevant(&real.join("7.json")));
     assert!(f.is_relevant(&p.registry_dir.join("7.json")));
+    let real_state = p.state_dir.canonicalize().unwrap();
+    assert!(f.is_relevant(&real_state.join("abc.json")));
+    assert!(!f.is_relevant(&real_state.join(".abc.json.1-0.tmp")));
 }
 
 #[test]

@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use pult_core::sessions::Session;
+use pult_core::sessions::{Session, Status};
 
 use super::wait_until;
 use crate::sessions::Subscriber;
@@ -23,6 +23,14 @@ impl Lists {
     /// The session ids of the last list.
     pub fn ids(&self) -> Vec<String> {
         self.last().into_iter().map(|s| s.id).collect()
+    }
+
+    /// The status of row `id` in the last list.
+    pub fn status(&self, id: &str) -> Option<Status> {
+        self.last()
+            .into_iter()
+            .find(|s| s.id == id)
+            .map(|s| s.status)
     }
 
     pub fn push(&self, list: Vec<Session>) {

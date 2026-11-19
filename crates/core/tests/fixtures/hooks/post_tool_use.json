@@ -1,0 +1,1 @@
+{"session_id": "00000000-0000-4000-8000-00000000c0de", "transcript_path": "/work/demo/.transcripts/demo.jsonl", "cwd": "/work/demo", "hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_input": {"command": "cargo test"}, "tool_response": {"stdout": "SECRET-OUTPUT", "stderr": ""}}

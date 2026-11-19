@@ -34,11 +34,16 @@ export interface Session {
   /** The git branch; `"HEAD"` means a detached head. */
   branch: string | null;
   status: Status;
-  /** Last activity (ms since the epoch). */
+  /**
+   * When the current status began, for a live session; the last activity otherwise
+   * (ms since the epoch).
+   */
   since: number;
   place: Place | null;
   /** Only for `working` sessions. */
   doing: Doing | null;
+  /** How many subagents of this session are working right now; 0 normally. */
+  subagents: number;
   /** Only for `error` sessions: what went wrong. */
   error: string | null;
   liveness: Liveness;

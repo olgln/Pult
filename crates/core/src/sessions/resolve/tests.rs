@@ -9,6 +9,7 @@ use crate::processes::{Kind, TmuxLocation};
 use crate::sessions::model::{Place, ProcessKind, Status};
 
 mod activity;
+mod hooks;
 mod process;
 mod project;
 mod title;
@@ -78,6 +79,9 @@ fn run(
         history,
         registry,
         tmux,
+        hooks: &[],
+        seen: &Seen::default(),
+        now_ms: T0,
     })
 }
 
@@ -145,8 +149,17 @@ fn rows_are_ordered_by_project_then_newest_then_id() {
 }
 
 /// The fields of `Session` in `ui/src/lib/sessions/model/session.ts`.
-const UI_FIELDS: [&str; 9] = [
-    "id", "title", "project", "branch", "status", "since", "place", "doing", "error",
+const UI_FIELDS: [&str; 10] = [
+    "id",
+    "title",
+    "project",
+    "branch",
+    "status",
+    "since",
+    "place",
+    "doing",
+    "error",
+    "subagents",
 ];
 
 #[test]
@@ -167,6 +180,7 @@ fn serializes_with_the_ui_field_names() {
         "place": "pult",
         "doing": null,
         "error": null,
+        "subagents": 0,
         "liveness": "alive",
         "conflict": false,
         "pids": [4242],

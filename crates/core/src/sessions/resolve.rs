@@ -1,5 +1,6 @@
-//! Merges the three sources Pult reads (the history index, the registry of running processes
-//! and the tmux session list) into one row per conversation. Pure: no I/O, no clock.
+//! Merges the sources Pult reads (the history index, the registry of running processes, the
+//! tmux session list and the hook records) into one row per conversation. Pure: no I/O; the
+//! caller gives the time.
 //!
 //! A row is live only when a registry entry that passed [`crate::processes::is_alive`] claims
 //! it *and* its place is confirmed. Anything in between (liveness unknown, or a tmux session
@@ -8,9 +9,13 @@
 //!
 //! This file only puts a row together; each field's rule lives in its own module: `title`,
 //! `project` (display names), `process` (which claim describes the row, its place, liveness
-//! and status) and `activity` (times).
+//! and status without hooks), `hooks` (what the hook records add) and `activity` (times).
+//!
+//! Hook records never create a row and never change the place, pids or tmux session of a
+//! claimed row; see `hooks` for how they change its status.
 
 mod activity;
+mod hooks;
 mod process;
 mod project;
 mod title;
@@ -20,12 +25,15 @@ use std::collections::HashMap;
 
 use super::model::{Session, SessionLiveness};
 use crate::history::IndexedSession;
+use crate::hooks::state::{HookState, Seen};
 use crate::processes::{Liveness, RegistryEntry};
 use crate::tmux::SessionInfo;
 use activity::{history_rank, last_activity};
-use process::{Claim, claims_by_id, locate, process_kind, row_liveness, row_status};
+use hooks::{hooks_by_id, lamp, unclaimed_liveness};
+use process::{Claim, claims_by_id, locate, process_kind, row_liveness};
 use project::ProjectNames;
 
+pub use hooks::RECENT_HOOK_MS;
 pub use project::UNKNOWN_PROJECT;
 pub use title::UNTITLED;
 
@@ -37,12 +45,19 @@ pub struct Sources<'a> {
     pub registry: &'a [(RegistryEntry, Liveness)],
     /// The tmux sessions; empty when tmux is not running.
     pub tmux: &'a [SessionInfo],
+    /// The hook records, one per conversation (`hooks::state::store::read_dir`).
+    pub hooks: &'a [HookState],
+    /// Which finished turns the user has seen.
+    pub seen: &'a Seen,
+    /// The current time, milliseconds since the Unix epoch.
+    pub now_ms: u64,
 }
 
 /// One row per conversation, sorted by project, then newest activity first, then id.
 pub fn resolve(sources: &Sources) -> Vec<Session> {
     let history = history_by_id(sources.history);
     let claims = claims_by_id(sources.registry);
+    let hooks = hooks_by_id(sources.hooks);
     let names = ProjectNames::new(sources.history);
     let mut ids: Vec<&str> = history.keys().chain(claims.keys()).copied().collect();
     ids.sort_unstable();
@@ -51,7 +66,8 @@ pub fn resolve(sources: &Sources) -> Vec<Session> {
         .into_iter()
         .map(|id| {
             let claims = claims.get(id).map_or(&[][..], Vec::as_slice);
-            build_row(id, history.get(id).copied(), claims, sources.tmux, &names)
+            let hook = hooks.get(id).copied();
+            build_row(id, history.get(id).copied(), claims, hook, sources, &names)
         })
         .collect();
     rows.sort_by(|a, b| sort_key(a).cmp(&sort_key(b)));
@@ -80,12 +96,17 @@ fn build_row(
     id: &str,
     history: Option<&IndexedSession>,
     claims: &[Claim],
-    tmux: &[SessionInfo],
+    hook: Option<&HookState>,
+    sources: &Sources,
     names: &ProjectNames,
 ) -> Session {
     let primary = claims.first();
-    let located = primary.and_then(|c| locate(c.entry, tmux));
-    let liveness = row_liveness(primary, located.as_ref());
+    let located = primary.and_then(|c| locate(c.entry, sources.tmux));
+    let liveness = match row_liveness(primary, located.as_ref()) {
+        SessionLiveness::NotRunning => unclaimed_liveness(hook, sources.now_ms),
+        claimed => claimed,
+    };
+    let lamp = lamp(primary, last_activity(history, claims), hook, sources.seen);
     let live_name = primary
         .filter(|_| liveness == SessionLiveness::Alive)
         .and_then(|c| c.entry.name.as_deref());
@@ -98,11 +119,12 @@ fn build_row(
         project: names.name(cwd.as_deref(), history.map(|h| h.project_dir.as_str())),
         cwd,
         branch: history.and_then(|h| h.meta.git_branch.clone()),
-        status: row_status(primary),
-        since: last_activity(history, claims),
+        status: lamp.status,
+        since: lamp.since,
         place: located.as_ref().map(|l| l.place),
-        doing: None,
-        error: None,
+        doing: lamp.doing,
+        error: lamp.error,
+        subagents: lamp.subagents,
         liveness,
         conflict: claims.len() > 1,
         pids: claims.iter().map(|c| c.entry.pid).collect(),

@@ -1,9 +1,10 @@
-<!-- One session in the list: lamp, title, tags and time; for a working session, the "doing" line below. -->
+<!-- One session in the list: lamp, title, tags and time; for a working session, the "doing" line and the subagent count below. -->
 <script lang="ts">
   import Lamp from "../shared/Lamp.svelte";
   import SessionTags from "../shared/SessionTags.svelte";
   import { glowLevel } from "../../lib/sessions/model/lamp";
   import { runState, waitsForYou, type Session } from "../../lib/sessions/model/session";
+  import { subagentsText } from "../../lib/sessions/model/subagents";
   import { relativeTime } from "../../lib/ui/time";
 
   let {
@@ -20,6 +21,7 @@
 
   const run = $derived(runState(session));
   const glow = $derived(glowLevel(session.status, session.since, now));
+  const subagents = $derived(subagentsText(session.subagents));
 </script>
 
 <button
@@ -44,6 +46,9 @@
   </span>
   {#if session.doing}
     <span class="doing ellipsis"><b>{`${session.doing.tool}:`}</b>{` ${session.doing.detail}`}</span>
+  {/if}
+  {#if subagents}
+    <span class="subagents ellipsis">{subagents}</span>
   {/if}
 </button>
 
@@ -101,7 +106,8 @@
     color: var(--color-amber);
   }
 
-  .doing {
+  .doing,
+  .subagents {
     grid-column: 2 / 4;
     font-size: var(--text-sm);
     color: var(--color-muted);

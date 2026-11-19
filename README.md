@@ -9,8 +9,9 @@ closed, and the same session can be attached from any other terminal.
 
 **Status:** early development. Working so far: the window in its final design, a live
 session list, a real terminal for the selected session, opening, resuming and starting
-sessions with a guard against a second copy, and `pult list`. Not yet: statuses from hooks,
-notifications, the rest of the `pult` CLI, a packaged app.
+sessions with a guard against a second copy, statuses from Claude Code hooks (needs you,
+done, error, what a session is doing), notifications, and `pult list`. Not yet: the rest of
+the `pult` CLI, a packaged app.
 
 ## Principles
 
@@ -28,9 +29,15 @@ Tauri 2, Rust, Svelte 5, xterm.js, tmux.
 
 ```
 crates/core/        pult-core: all session logic, no Tauri and no UI. Dependencies point one
-                    way: launch -> sessions -> history, processes, tmux -> time, log
+                    way: launch -> sessions -> hooks, history, processes, tmux -> time, log
   src/time.rs       the one place that parses dates and times
   src/log.rs        log lines with a local timestamp
+  src/atomic.rs     writing a file through a temp file and a rename
+  src/hooks/        Claude Code hooks
+    state/          the status record of a conversation: the hook's input, the short
+                    "doing" detail, the reducer, the record files, what the user has seen
+    settings/       adding and removing Pult's entries in Claude Code's settings file:
+                    the pure edit, rendering and diff, the file change with a backup
   src/history/      Claude Code's session history files
     transcript/     lenient, streaming parser of one history file into metadata
     index/          scan of the projects folder with an on-disk cache (only changed or
@@ -42,8 +49,8 @@ crates/core/        pult-core: all session logic, no Tauri and no UI. Dependenci
                     listing, creating owned sessions, the attach command
   src/sessions/     the session list
     model/          Session, Status, Place and the other values sent to the UI
-    resolve/        merging history, registry and tmux into rows: title, project,
-                    describing process, last activity
+    resolve/        merging history, registry, tmux and hook records into rows: title,
+                    project, describing process, hook status, last activity
     snapshot/       one call that reads every source and returns the list
   src/launch/       the "never a second copy" rule: the pure decision what a click does
                     (attach, elsewhere, start, unknown), argument vectors, finding `claude`,
@@ -56,7 +63,7 @@ crates/cli/         the `pult` command, a thin layer over pult-core
   src/main.rs       reads the environment, builds the context, exits with the code
   src/cli.rs        the commands and their argument parsing
   src/run.rs        dispatches a parsed command
-  src/commands/     one file per command (help, list)
+  src/commands/     one file per command (help, list, hook, hooks)
   src/output.rs     text formatting of a session row
 src-tauri/          the desktop app: window, plugins, and commands that call pult-core
   src/main.rs       window bootstrap and the exit handler
@@ -75,12 +82,14 @@ ui/src/lib/         UI logic and types, unit-tested; dependencies point one way:
                     components -> sessions/, terminal/ -> backend/, ui/
   backend/          thin wrappers over Rust commands and Tauri plugins (types only from
                     lib): app (version), sessions (`watch_sessions`, `session_open`,
-                    `session_new`), terminal (PTY open/write/resize/close, open a link),
-                    folder (the system picker)
-  sessions/         the session domain; workspace.svelte.ts wires the list, the opener and
-                    the "New session" dialog together
-    model/          the Session type, status, run state, tags and place notes, lamps
-    list/           the live list state, selection, grouping, search, the history limit
+                    `session_new`, `session_seen`), terminal (PTY open/write/resize/close,
+                    open a link), folder (the system picker), notify (system notifications)
+  sessions/         the session domain; workspace.svelte.ts wires the list, the opener, the
+                    "New session" dialog, seen turns and notifications together
+    model/          the Session type, status, run state, tags and place notes, lamps,
+                    the subagent counter text
+    list/           the live list state, selection, grouping, search, the history limit,
+                    which finished turn to mark as seen, who newly waits for the user
     open/           opening the selected session, the pane state and its note
     new/            starting a session: folders, launch options split into arguments,
                     warnings, the dialog's form state
@@ -111,6 +120,27 @@ Conventions: one responsibility per module and short files; Rust modules are `na
 plus a `name/` folder (no `mod.rs`), with their tests in `name/tests.rs` or `name/tests/`;
 UI tests are `*.test.ts` beside the module. Everything except the window bootstrap is
 covered by tests, and `scripts/check.sh` runs them all.
+
+## Hooks
+
+Without hooks Pult knows only "working" and "idle". The exact statuses come from Claude
+Code hooks: a small handler, `pult hook`, is registered for twelve hook events and keeps
+one short record per conversation in `~/.pult/state/`. It stores the event, the status, the
+tool name and a short detail (the start of a command, a file path) — never prompts,
+messages, file contents or tool results. It prints nothing, starts no process, uses no
+network and always exits 0; every entry except `SessionStart` runs asynchronously, so it
+cannot slow a session down.
+
+```
+pult hooks status            are the hooks installed
+pult hooks install           show the exact change to ~/.claude/settings.json, write nothing
+pult hooks install --yes     copy the handler to ~/.pult/bin/pult, back the settings file
+                             up beside it, add the entries
+pult hooks uninstall [--yes] the same for removing them
+```
+
+Existing hooks and every other setting are left as they are; Pult's entries are recognised
+by their command string.
 
 ## Terminal
 

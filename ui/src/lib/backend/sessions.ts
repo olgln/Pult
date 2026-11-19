@@ -1,4 +1,4 @@
-// Session calls into the Rust side: the `watch_sessions` list stream, `session_open` and `session_new`.
+// Session calls into the Rust side: the `watch_sessions` list stream, `session_open`, `session_new` and `session_seen`.
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type { Session } from "../sessions/model/session";
 
@@ -39,4 +39,12 @@ export function openSession(id: string): Promise<Opened> {
  */
 export function newSession(cwd: string, extra: readonly string[]): Promise<Opened> {
   return invoke<Opened>("session_new", { cwd, extra: [...extra] });
+}
+
+/**
+ * Tells the backend the user has looked at session `id`'s finished turn; the backend then
+ * reports it as `idle` instead of `done`. Rejects only on an internal failure.
+ */
+export function markSeen(id: string): Promise<void> {
+  return invoke<void>("session_seen", { id });
 }

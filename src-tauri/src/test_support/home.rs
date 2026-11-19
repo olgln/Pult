@@ -1,11 +1,12 @@
-//! A temporary home with the app's fixtures: transcripts, registry entries and a stand-in
-//! `claude`. Never the real home.
+//! A temporary home with the app's fixtures: transcripts, registry entries, hook records and
+//! a stand-in `claude`. Never the real home.
 
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use pult_core::hooks::state::HookState;
 use pult_core::sessions::Paths;
 use pult_core::testing::{FakeHome, PROJECT_DIR, StandIn, fixture, registry_entry};
 
@@ -87,6 +88,22 @@ impl TempHome {
         entry["procStart"] = String::from_utf8_lossy(&out.stdout).trim().into();
         entry["cwd"] = ENTRY_CWD.into();
         self.home.add_registry_entry(&entry);
+    }
+
+    /// Writes Pult's hook record `state` (see `pult_core::testing::hook_record`) as a hook
+    /// would, creating the state folder.
+    pub fn add_hook_state(&self, state: &HookState) {
+        self.home.add_hook_state(state);
+    }
+
+    /// Notes in the seen file that conversation `id` was seen at `at_ms`.
+    pub fn set_seen(&self, id: &str, at_ms: u64) {
+        self.home.set_seen(id, at_ms);
+    }
+
+    /// The file of conversation `id`'s hook record.
+    pub fn hook_file(&self, id: &str) -> PathBuf {
+        self.paths().state_dir.join(format!("{id}.json"))
     }
 
     /// Writes the stand-in for `claude` (see [`StandIn`]) and returns its path.

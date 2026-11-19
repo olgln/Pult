@@ -1,8 +1,8 @@
-// Tests for the session command wrappers against Tauri's IPC mock: watch_sessions, session_open, session_new.
+// Tests for the session command wrappers against Tauri's IPC mock: watch_sessions, session_open, session_new, session_seen.
 import { Channel } from "@tauri-apps/api/core";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { newSession, openSession, watchSessions, type Opened } from "./sessions";
+import { markSeen, newSession, openSession, watchSessions, type Opened } from "./sessions";
 import type { Session } from "../sessions/model/session";
 import { makeSession } from "../../testing/session";
 
@@ -87,5 +87,24 @@ describe("newSession", () => {
       throw "tmux failed";
     });
     await expect(newSession("/home/dev/acme-api", [])).rejects.toBe("tmux failed");
+  });
+});
+
+describe("markSeen", () => {
+  it("invokes session_seen with the id", async () => {
+    const calls: [string, unknown][] = [];
+    mockIPC((cmd, args) => {
+      calls.push([cmd, args]);
+      return null;
+    });
+    await expect(markSeen("s1")).resolves.toBeNull();
+    expect(calls).toEqual([["session_seen", { id: "s1" }]]);
+  });
+
+  it("passes an internal failure through", async () => {
+    mockIPC(() => {
+      throw "state store failed";
+    });
+    await expect(markSeen("s1")).rejects.toBe("state store failed");
   });
 });

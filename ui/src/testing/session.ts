@@ -16,6 +16,7 @@ export function makeSession(overrides: Partial<Session> = {}): Session {
     since: NOW,
     place: "pult",
     doing: null,
+    subagents: 0,
     error: null,
     liveness: "alive",
     conflict: false,

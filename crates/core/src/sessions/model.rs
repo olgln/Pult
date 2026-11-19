@@ -95,14 +95,17 @@ pub struct Session {
     pub cwd: Option<String>,
     pub branch: Option<String>,
     pub status: Status,
-    /// Last activity, milliseconds since the Unix epoch.
+    /// When the current status began, milliseconds since the Unix epoch, when hooks know
+    /// it; otherwise the last activity.
     pub since: u64,
     /// Where the process runs; `None` when nothing runs or the place cannot be confirmed.
     pub place: Option<Place>,
-    /// Filled from hooks in a later step.
+    /// The tool being used or asked about, from hooks; only while working or needing you.
     pub doing: Option<Doing>,
-    /// Filled from hooks in a later step.
+    /// The error of the last turn, from hooks; only with [`Status::Error`].
     pub error: Option<String>,
+    /// Subagents working now, from hooks; 0 when none or when hooks do not know.
+    pub subagents: u32,
     pub liveness: SessionLiveness,
     /// More than one live (or possibly live) process claims this conversation.
     pub conflict: bool,

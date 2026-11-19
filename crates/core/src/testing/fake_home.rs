@@ -1,5 +1,5 @@
-//! A temporary home folder with Claude Code's files in it, built file by file. Never the
-//! real home.
+//! A temporary home folder with Claude Code's files (and Pult's hook files) in it, built
+//! file by file. Never the real home.
 
 use std::fs;
 use std::path::Path;
@@ -7,6 +7,7 @@ use std::path::Path;
 use serde_json::Value;
 
 use super::{TempDir, fixture};
+use crate::hooks::state::{HookState, Seen, store};
 use crate::sessions::Paths;
 
 /// The project folder (under `projects/`) that [`FakeHome::add_history`] writes into.
@@ -55,5 +56,19 @@ impl FakeHome {
         let dir = self.paths().registry_dir;
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join(format!("{pid}.json")), entry.to_string()).unwrap();
+    }
+
+    /// Writes `state` (see [`super::hook_record`]) as Pult's hook record of its
+    /// conversation, `.pult/state/<id>.json`; a later record for the same id replaces it.
+    pub fn add_hook_state(&self, state: &HookState) {
+        store::write(&self.paths().state_dir, state).expect("a record with a safe id");
+    }
+
+    /// Notes in `.pult/seen.json` that conversation `id` was seen at `at_ms`.
+    pub fn set_seen(&self, id: &str, at_ms: u64) {
+        let file = self.paths().seen_file;
+        let mut seen = Seen::load(&file);
+        seen.mark(id, at_ms);
+        seen.save(&file).unwrap();
     }
 }

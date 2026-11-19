@@ -1,0 +1,1 @@
+{"session_id": "demo_session-1", "hook_event_name": "PreToolUse", "cwd": 42, "tool_name": ["Bash"], "tool_input": null, "notification_type": false, "error": {}, "error_details": 1.5, "agent_id": "", "source": null, "reason": 7, "extra": {"nested": true}}

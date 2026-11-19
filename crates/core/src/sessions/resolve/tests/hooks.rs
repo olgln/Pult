@@ -1,6 +1,6 @@
 //! What hook records add to a row: which of registry and hook decides the status, Done that
-//! was seen, the "doing" line, the error, the subagent counter, and the startup window of a
-//! conversation no process claims yet.
+//! was seen, the "doing" line, the error, the subagent counter (a finished turn with running
+//! subagents is Working), and the startup window of a conversation no process claims yet.
 
 use super::*;
 use crate::hooks::state::HookStatus;
@@ -14,13 +14,20 @@ const TS: u64 = T0 + 20_000;
 const OLDER: u64 = TS - 5_000;
 const NEWER: u64 = TS + 5_000;
 
-/// A record for [`ID_A`] in `status` since [`SINCE`], last event at [`TS`], two subagents.
+/// A record for [`ID_A`] in `status` since [`SINCE`], last event at [`TS`], no subagents.
 fn hook(status: HookStatus) -> HookState {
     HookState {
         status_since: SINCE,
         ts: TS,
-        subagents: 2,
         ..hook_record(ID_A, status, TS)
+    }
+}
+
+/// [`hook`] with two subagents running.
+fn with_subagents(status: HookStatus) -> HookState {
+    HookState {
+        subagents: 2,
+        ..hook(status)
     }
 }
 
@@ -82,7 +89,7 @@ fn when_the_families_agree_the_hook_wins_whatever_the_times() {
         );
         assert_eq!(row.status, expected, "{registry:?} {status:?}");
         assert_eq!(row.since, SINCE, "{registry:?} {status:?}");
-        assert_eq!(row.subagents, 2, "{registry:?} {status:?}");
+        assert_eq!(row.subagents, 0, "{registry:?} {status:?}");
     }
 }
 
@@ -115,7 +122,6 @@ fn when_the_families_disagree_the_newer_wins_and_a_tie_goes_to_the_hook() {
         assert_eq!(row.status, expected, "{label}");
         if hook_wins {
             assert_eq!(row.since, SINCE, "{label}");
-            assert_eq!(row.subagents, 2, "{label}");
         } else {
             let today = [Some(T0), status_at, updated].into_iter().flatten().max();
             assert_eq!(Some(row.since), today, "{label}");
@@ -129,14 +135,77 @@ fn when_the_families_disagree_the_newer_wins_and_a_tie_goes_to_the_hook() {
 fn a_winning_registry_keeps_the_subagents_only_while_busy() {
     let busy = row(
         Some(claim(Some("busy"), Some(NEWER), None)),
-        hook(HookStatus::Done),
+        with_subagents(HookStatus::Done),
     );
     assert_eq!((busy.status, busy.subagents), (Status::Working, 2));
     let idle = row(
         Some(claim(Some("idle"), Some(NEWER), None)),
-        hook(HookStatus::Working),
+        with_subagents(HookStatus::Working),
     );
     assert_eq!((idle.status, idle.subagents), (Status::Idle, 0));
+}
+
+#[test]
+fn a_finished_turn_with_running_subagents_is_working() {
+    use HookStatus::{Done, Error, Idle, NeedsYou, Working};
+    let mut seen = Seen::default();
+    seen.mark(ID_A, NEWER);
+    let nothing_seen = Seen::default();
+    // (hook status, seen, subagents, expected)
+    let cases = [
+        (Done, &nothing_seen, 2, Status::Working),
+        (Done, &seen, 2, Status::Working),
+        (Idle, &nothing_seen, 2, Status::Working),
+        (Done, &nothing_seen, 0, Status::Done),
+        (Done, &seen, 0, Status::Idle),
+        (Idle, &nothing_seen, 0, Status::Idle),
+        (Error, &seen, 2, Status::Error),
+        (NeedsYou, &nothing_seen, 2, Status::NeedsYou),
+        (Working, &nothing_seen, 2, Status::Working),
+    ];
+    for (status, seen, subagents, expected) in cases {
+        let label = format!("{status:?} {subagents}");
+        let registry = [(claim(Some("idle"), None, None), Liveness::Alive)];
+        let mut h = HookState {
+            subagents,
+            ..hook(status)
+        };
+        h.tool = Some("Bash".to_string());
+        h.error = Some("overloaded".to_string());
+        let row = rows(&registry, &[h], seen, TS).remove(0);
+        assert_eq!(row.status, expected, "{label}");
+        assert_eq!(row.since, SINCE, "{label}");
+        assert_eq!(row.subagents, subagents, "{label}");
+        // No tool of the main turn runs once it finished.
+        let busy = matches!(status, NeedsYou | Working);
+        assert_eq!(row.doing.is_some(), busy, "{label}");
+        assert_eq!(row.error.is_some(), expected == Status::Error, "{label}");
+    }
+}
+
+#[test]
+fn the_last_subagent_stop_brings_done_back() {
+    use crate::hooks::state::{Env, HookInput, apply};
+    let registry = [(claim(Some("idle"), None, None), Liveness::Alive)];
+    let mut h = HookState {
+        subagents: 1,
+        ..hook(HookStatus::Done)
+    };
+    let working = rows(&registry, &[h.clone()], &Seen::default(), TS).remove(0);
+    assert_eq!(working.status, Status::Working);
+    let stop = HookInput {
+        session_id: ID_A.to_string(),
+        event: "SubagentStop".to_string(),
+        ..HookInput::default()
+    };
+    let env = Env {
+        now_ms: NEWER,
+        ..Env::default()
+    };
+    h = apply(Some(&h), &stop, &env).expect("the event applies");
+    assert_eq!(h.subagents, 0);
+    let done = rows(&registry, &[h], &Seen::default(), NEWER).remove(0);
+    assert_eq!((done.status, done.since), (Status::Done, SINCE));
 }
 
 #[test]

@@ -2,7 +2,8 @@
 //! "doing" line, the subagent counter, and a short "maybe starting" window for a session no
 //! process claims yet. Pure: the caller gives the time.
 //!
-//! A record whose conversation ended (`SessionEnd`) is ignored everywhere.
+//! A record whose conversation ended (`SessionEnd`) is ignored everywhere. When the hook
+//! decides, a turn that ended (Done, Done seen, Idle) while subagents still run is Working.
 //!
 //! For a row with a registry claim, the registry and the hook are each sorted into a family:
 //! busy (registry `busy`; hook Working or Needs you) or idle (anything else). When the
@@ -108,14 +109,19 @@ fn from_hook(hook: &HookState, seen: &Seen) -> Lamp {
         HookStatus::Idle => Status::Idle,
         HookStatus::Error => Status::Error,
     };
-    let doing = match status {
-        Status::Working | Status::NeedsYou => hook.tool.as_ref().map(|tool| Doing {
+    let doing = match hook.status {
+        HookStatus::Working | HookStatus::NeedsYou => hook.tool.as_ref().map(|tool| Doing {
             tool: tool.clone(),
             detail: hook.detail.clone().unwrap_or_default(),
         }),
         _ => None,
     };
     let error = hook.error.clone().filter(|_| status == Status::Error);
+    // The main turn ended, but a subagent it started still runs.
+    let status = match status {
+        Status::Done | Status::Idle if hook.subagents > 0 => Status::Working,
+        other => other,
+    };
     Lamp {
         status,
         since: hook.status_since,

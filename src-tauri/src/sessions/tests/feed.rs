@@ -140,3 +140,14 @@ fn cleanup_removes_old_hook_records_only() {
     assert!(home.hook_file(fresh).exists());
     assert_eq!(feed.cleanup(), 0);
 }
+
+#[test]
+fn session_finds_a_row_of_a_fresh_list() {
+    let home = TempHome::with_fixtures();
+    let feed = feed(&home);
+    let id = "00000000-0000-4000-8000-0000000000f1";
+    assert_eq!(feed.session(id), None);
+    home.add_live_entry(id);
+    assert_eq!(feed.session(id).map(|row| row.id), Some(id.to_string()));
+    assert!(!feed.refresh(), "nothing is sent without a subscriber");
+}

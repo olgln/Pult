@@ -37,3 +37,18 @@ fn line_parts() {
     }
     assert_eq!(place_tag(None), "-");
 }
+
+#[test]
+fn age_is_short_and_never_negative() {
+    let now = 10 * 86_400_000;
+    let ago = |ms: u64| age(now - ms, now);
+    assert_eq!(age(0, now), "-");
+    assert_eq!(age(now + 5_000, now), "now");
+    assert_eq!(ago(59_999), "now");
+    assert_eq!(ago(60_000), "1m");
+    assert_eq!(ago(59 * 60_000), "59m");
+    assert_eq!(ago(3_600_000), "1h");
+    assert_eq!(ago(86_399_999), "23h");
+    assert_eq!(ago(86_400_000), "1d");
+    assert_eq!(ago(9 * 86_400_000), "9d");
+}

@@ -51,16 +51,26 @@ pub enum ProcessStart {
 /// Looks up processes by pid.
 pub trait ProcessTable {
     fn start_time(&self, pid: u32) -> ProcessStart;
+
+    /// The pid's parent, `None` when unknown. Tables that cannot tell keep this default.
+    fn parent(&self, _pid: u32) -> Option<u32> {
+        None
+    }
 }
 
 /// The real process table, read with `/bin/ps -o lstart= -p <pid>` under `LC_ALL=C` and
-/// `TZ=UTC`, the same text Claude Code stores in `procStart`.
+/// `TZ=UTC`, the same text Claude Code stores in `procStart`; parents with
+/// `/bin/ps -o ppid= -p <pid>` (see `ancestry`).
 #[derive(Debug, Clone, Copy, Default)]
 pub struct SystemProcesses;
 
 impl ProcessTable for SystemProcesses {
     fn start_time(&self, pid: u32) -> ProcessStart {
         run_ps("/bin/ps", pid)
+    }
+
+    fn parent(&self, pid: u32) -> Option<u32> {
+        super::ancestry::run_ps_parent("/bin/ps", pid)
     }
 }
 

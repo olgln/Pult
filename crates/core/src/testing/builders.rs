@@ -1,9 +1,10 @@
 //! Small builders for test values: a session name, a registry entry as Claude Code writes it,
-//! a hook record as `pult hook` writes it.
+//! a hook record as `pult hook` writes it, a row of the session list.
 
 use serde_json::{Value, json};
 
 use crate::hooks::state::{HookState, HookStatus};
+use crate::sessions::{Session, SessionLiveness, Status};
 use crate::tmux::SessionName;
 
 /// A tmux session name that must be valid. Panics when it is not.
@@ -39,5 +40,28 @@ pub fn hook_record(id: &str, status: HookStatus, at_ms: u64) -> HookState {
         tmux_pane: None,
         subagents: 0,
         ended: false,
+    }
+}
+
+/// A row of the session list for conversation `id`, titled `id`, in no known folder, not
+/// running, last active at 0. Tests set the fields they need with `..session_row(id)`.
+pub fn session_row(id: &str) -> Session {
+    Session {
+        id: id.to_string(),
+        title: id.to_string(),
+        project: "project".to_string(),
+        cwd: None,
+        branch: None,
+        status: Status::NotRunning,
+        since: 0,
+        place: None,
+        doing: None,
+        error: None,
+        subagents: 0,
+        liveness: SessionLiveness::NotRunning,
+        conflict: false,
+        pids: vec![],
+        tmux_session: None,
+        kind: None,
     }
 }

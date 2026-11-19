@@ -1,4 +1,4 @@
-// Tests for the session header: title, state line, subagents, project and branch, tag, actions, drag region.
+// Tests for the session header: title, state line, subagents, project and branch, tag, actions and their notice, drag region.
 import { fireEvent, render, screen } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
 import Header from "./Header.svelte";
@@ -84,6 +84,23 @@ describe("Header", () => {
     await fireEvent.click(rename);
     expect(onopenineditor).toHaveBeenCalledOnce();
     expect(onrename).toHaveBeenCalledOnce();
+  });
+
+  it("shows a notice beside the actions, as an alert when it is an error", async () => {
+    const text = "Opened in VS Code. Copied: pult attach 3 — paste it in the VS Code terminal.";
+    const { container, rerender } = render(Header, { session: waiting, now: NOW });
+    expect(container.querySelector(".notice")).toBeNull();
+    await rerender({ notice: { text, error: false } });
+    const status = screen.getByRole("status");
+    expect(status.textContent).toBe(text);
+    expect(status.title).toBe(text);
+    expect(status.closest(".actions")).not.toBeNull();
+    expect(status.classList.contains("notice--error")).toBe(false);
+    await rerender({ notice: { text: "The project folder is not known.", error: true } });
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toBe("The project folder is not known.");
+    expect(alert.classList.contains("notice--error")).toBe(true);
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("ignores clicks on disabled actions", async () => {

@@ -1,5 +1,6 @@
 //! Creating owned sessions: the `new-session` call that sets the owned options in the same
-//! tmux call, the resume tags those sessions may carry, and the argv that attaches to one.
+//! tmux call, the resume tags those sessions may carry, and the argvs that attach a terminal
+//! or switch a tmux client to one.
 
 use std::path::Path;
 
@@ -105,6 +106,12 @@ impl Tmux {
     /// keeps UTF-8 output even when the app was started without a UTF-8 locale.
     pub fn attach_argv(&self, name: &SessionName) -> Vec<String> {
         self.argv(&["-u", "attach-session", "-t", &name.target()])
+    }
+
+    /// The argument vector that switches the current tmux client to the session, program
+    /// first: what `pult attach` runs from inside tmux instead of nesting an attach.
+    pub fn switch_argv(&self, name: &SessionName) -> Vec<String> {
+        self.argv(&["switch-client", "-t", &name.target()])
     }
 }
 

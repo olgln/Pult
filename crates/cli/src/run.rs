@@ -7,10 +7,11 @@ use std::process::ExitCode;
 use pult_core::processes::ProcessTable;
 
 use crate::cli::{self, Command};
-use crate::commands::{help, hook, hooks, list};
+use crate::commands::{attach, help, hook, hooks, list, new, pick};
 use crate::context::Context;
 
-/// Runs the command line and returns the process exit code. Only `pult hook` reads `input`.
+/// Runs the command line and returns the process exit code. Only `pult hook` and `pult pick`
+/// read `input`.
 pub fn run<P: ProcessTable>(
     args: &[String],
     ctx: &Context<P>,
@@ -22,8 +23,11 @@ pub fn run<P: ProcessTable>(
         Ok(Command::Help) => cli::written(help::write_help(out)),
         Ok(Command::Version) => cli::written(help::write_version(out)),
         Ok(Command::List { json }) => list::run(ctx, json, out, err),
-        Ok(Command::Hook) => hook::run(ctx, input),
+        Ok(Command::Hook) => hook::run(ctx, input, out),
         Ok(Command::Hooks(sub)) => hooks::run(ctx, &sub, out, err),
+        Ok(Command::Attach { target }) => attach::run(ctx, &target, err),
+        Ok(Command::New { extra }) => new::run(ctx, &extra, err),
+        Ok(Command::Pick) => pick::run(ctx, input, out, err),
         Err(e) => cli::usage_error(&e, err),
     }
 }

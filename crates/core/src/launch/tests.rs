@@ -9,16 +9,19 @@ use super::*;
 use crate::sessions::{Place, ProcessKind, Session, SessionLiveness, Status};
 
 mod argv;
+mod by_target;
 mod create;
 mod decision;
 mod decision_table;
 mod env;
 mod guard;
+mod hint;
 mod id;
 mod launcher;
 mod locate;
 mod opened;
 mod recheck;
+mod target;
 
 const ID: &str = "0b5e6c1a-7d2f-4e88-9a10-3c4d5e6f7a8b";
 const CWD: &str = "/home/dev/acme-api";

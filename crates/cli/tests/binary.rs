@@ -1,4 +1,4 @@
-//! Runs the real `pult` binary.
+//! Runs the real `pult` binary; `pult` alone (the picker) is in `picker.rs`.
 
 use std::process::Command;
 
@@ -20,8 +20,8 @@ fn version_flag() {
 }
 
 #[test]
-fn no_arguments_prints_help() {
-    let out = pult(&[]);
+fn help_flag_prints_help() {
+    let out = pult(&["--help"]);
     assert!(out.status.success());
     assert!(String::from_utf8_lossy(&out.stdout).contains("Usage: pult"));
 }

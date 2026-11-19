@@ -6,9 +6,11 @@
 //! - `commands`: the IPC surface, every command the UI may invoke.
 //! - `terminal`: real terminals attached to tmux sessions.
 //! - `sessions`: the live session list and opening a session.
+//! - `editor`: "Open in VS Code" (the folder in VS Code, the attach command copied).
 
 mod app;
 mod commands;
+mod editor;
 mod sessions;
 mod terminal;
 #[cfg(test)]

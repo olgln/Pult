@@ -4,6 +4,9 @@
 //!   (`<home>/.pult/state/<session-id>.json`), from the hook's input to the stored record.
 //! - [`settings`]: adding Pult's entries to, and removing them from, the `hooks` section of
 //!   Claude Code's `settings.json`, leaving everything else in the file as it was.
+//! - [`second_copy`]: the warning on `SessionStart` when the conversation already runs in
+//!   another live `claude` process.
 
+pub mod second_copy;
 pub mod settings;
 pub mod state;

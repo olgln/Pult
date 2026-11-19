@@ -1,4 +1,4 @@
-// The window's sessions: the live list and the opener wired together, explicit and automatic selections, the "New session" dialog with its start, seen turns and "needs you" notifications.
+// The window's sessions: the live list, the opener and "Open in VS Code" wired together, explicit and automatic selections, the "New session" dialog with its start, seen turns and "needs you" notifications.
 import { untrack } from "svelte";
 import { notify, type Notify } from "../backend/notify";
 import { markSeen, newSession, type Opened } from "../backend/sessions";
@@ -7,6 +7,7 @@ import { SessionList } from "./list/list.svelte";
 import { seenKey, sessionToMark } from "./list/seen";
 import type { Session } from "./model/session";
 import { recentFolders, type Folder } from "./new/folders";
+import { EditorOpener } from "./open/editor.svelte";
 import { SessionOpener } from "./open/opener.svelte";
 
 export type NewSession = (cwd: string, extra: string[]) => Promise<Opened>;
@@ -17,6 +18,8 @@ export class Workspace {
   readonly list: SessionList;
   /** Opens the selected session once per selection; automatic selections open only what runs in tmux. */
   readonly opener: SessionOpener;
+  /** "Open in VS Code" for the selected session, with its notice. */
+  readonly editor: EditorOpener;
   /** The "New session" dialog is open. */
   creating = $state(false);
   /** The folders the dialog offers. */
@@ -42,9 +45,11 @@ export class Workspace {
     create: NewSession = newSession,
     seen: MarkSeen = markSeen,
     alert: Notify = notify,
+    editor = new EditorOpener(),
   ) {
     this.list = list;
     this.opener = opener;
+    this.editor = editor;
     this.#create = create;
     this.#markSeen = seen;
     this.#notify = alert;
@@ -83,6 +88,12 @@ export class Workspace {
       untrack(() => this.opener.select(selected, false));
     });
 
+    // An editor notice belongs to the session it was made for.
+    $effect(() => {
+      const id = this.list.selectedId;
+      untrack(() => this.editor.select(id));
+    });
+
     // The new session's row is selected once it appears in the list, running in its tmux session.
     $effect(() => {
       const id = this.opener.newRow(this.list.sessions);
@@ -110,6 +121,12 @@ export class Workspace {
   choose(id: string): void {
     this.list.select(id);
     this.opener.select(this.list.selected, true);
+  }
+
+  /** "Open in VS Code" in the header of the selected session. */
+  openInEditor(): void {
+    const id = this.list.selectedId;
+    if (id !== null) void this.editor.run(id);
   }
 
   /**

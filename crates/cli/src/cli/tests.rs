@@ -4,8 +4,8 @@ use super::*;
 use crate::test_support::args;
 
 #[test]
-fn no_arguments_means_help() {
-    assert_eq!(parse_args(&[]), Ok(Command::Help));
+fn no_arguments_open_the_picker() {
+    assert_eq!(parse_args(&[]), Ok(Command::Pick));
 }
 
 #[test]
@@ -141,5 +141,45 @@ fn bad_hooks_arguments() {
     assert_eq!(
         ArgError::Missing("sub-command").to_string(),
         "missing sub-command"
+    );
+}
+
+#[test]
+fn attach_takes_one_target() {
+    assert_eq!(
+        parse_args(&args(&["attach", "3"])),
+        Ok(Command::Attach { target: "3".into() })
+    );
+    assert_eq!(
+        parse_args(&args(&["attach"])),
+        Err(ArgError::Missing(ATTACH_TARGET))
+    );
+    assert_eq!(
+        parse_args(&args(&["attach", "3", "4"])),
+        Err(ArgError::TooMany)
+    );
+}
+
+#[test]
+fn new_passes_everything_after_the_dashes_untouched() {
+    let new = |extra: &[&str]| Ok(Command::New { extra: args(extra) });
+    assert_eq!(parse_args(&args(&["new"])), new(&[]));
+    assert_eq!(parse_args(&args(&["new", "--"])), new(&[]));
+    assert_eq!(
+        parse_args(&args(&["new", "--", "--model", "x", "--", "-c"])),
+        new(&["--model", "x", "--", "-c"])
+    );
+    assert_eq!(
+        parse_args(&args(&["new", "--model", "--"])),
+        Err(ArgError::Unknown("--model".into()))
+    );
+}
+
+#[test]
+fn pick_takes_no_arguments() {
+    assert_eq!(parse_args(&args(&["pick"])), Ok(Command::Pick));
+    assert_eq!(
+        parse_args(&args(&["pick", "x"])),
+        Err(ArgError::Unknown("x".into()))
     );
 }

@@ -17,8 +17,7 @@ pub fn run<P: ProcessTable>(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> ExitCode {
-    let Some(home) = &ctx.home else {
-        let _ = writeln!(err, "pult: HOME is not set");
+    let Some(home) = ctx.require_home(err) else {
         return ExitCode::FAILURE;
     };
     let mut snap = Snapshotter::new(Paths::from_home(home), ctx.tmux.clone());

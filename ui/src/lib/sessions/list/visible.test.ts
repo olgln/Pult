@@ -1,4 +1,4 @@
-// Tests for the list as the sidebar shows it: current sessions or history too, the archive, order, search, history limit, expanded groups, ⌘-digits.
+// Tests for the list as the sidebar shows it: each project's current sessions and its history behind a button, the archive, order, search, the selected row, ⌘-digits.
 import { describe, expect, it } from "vitest";
 import { NOW, makeSession, stoppedSession } from "../../../testing/session";
 import {
@@ -19,125 +19,75 @@ const options = (extra: Partial<ViewOptions> = {}): ViewOptions => ({
   selectedId: null,
   expanded: new Set(),
   showArchived: false,
-  showHistory: false,
   ...extra,
 });
 
-/** With the "History" toggle on: the list as it was before current sessions. */
-const withHistory = (extra: Partial<ViewOptions> = {}) => options({ showHistory: true, ...extra });
+const job = { id: "0c3f563e", state: "working", summary: "Nightly report" } as const;
 
-/** Two projects; "acme-api" has more history than the limit shows. */
+/** Three projects: "acme-api" with current sessions and history, "docs-site" with only history, "zeta" with only a current one. */
 const sessions = [
   makeSession({ id: "busy", title: "Busy", project: "acme-api", status: "working" }),
   makeSession({ id: "late", title: "Late", project: "docs-site", status: "needs_you", since: NOW }),
   makeSession({ id: "early", title: "Early", project: "acme-api", status: "needs_you", since: NOW - MIN }),
-  ...Array.from({ length: 7 }, (_, i) =>
+  ...Array.from({ length: 3 }, (_, i) =>
     stoppedSession({ id: `old${i}`, title: `Old ${i}`, project: "acme-api", since: NOW - i * MIN }),
   ),
+  stoppedSession({ id: "bg", title: "Background", project: "acme-api", since: NOW - 30 * MIN, job }),
   stoppedSession({ id: "docs", title: "Docs", project: "docs-site" }),
+  makeSession({ id: "maybe", title: "Maybe", project: "zeta", liveness: "unknown" }),
 ];
 
-describe("visibleList and visibleOrder with history shown", () => {
-  it("puts the waiting block first, then the groups with the history limit", () => {
-    const list = visibleList(sessions, withHistory());
+describe("visibleList and visibleOrder", () => {
+  it("shows and counts each project's current sessions, its history hidden behind a counted button", () => {
+    const list = visibleList(sessions, options());
     expect(ids(list.needsYou)).toEqual(["early", "late"]);
-    const [acme, docs] = list.projects;
-    expect(acme).toMatchObject({ project: "acme-api", count: 8, limitHides: 2, expanded: false });
-    expect(ids(acme!.rows)).toEqual(["busy", "old0", "old1", "old2", "old3", "old4"]);
-    expect(acme!.start).toBe(2);
-    expect(docs).toMatchObject({ project: "docs-site", count: 1, limitHides: 0, start: 8 });
-    expect(ids(visibleOrder(list))).toEqual([
-      "early",
-      "late",
-      "busy",
-      "old0",
-      "old1",
-      "old2",
-      "old3",
-      "old4",
-      "docs",
-    ]);
-  });
-
-  it("shows every row of an expanded group, and keeps the selected row when collapsed", () => {
-    const expanded = visibleList(sessions, withHistory({ expanded: new Set(["acme-api"]) }));
-    expect(expanded.projects[0]).toMatchObject({ count: 8, limitHides: 2, expanded: true });
-    expect(ids(expanded.projects[0]!.rows)).toHaveLength(8);
-    expect(expanded.projects[1]!.start).toBe(10);
-
-    const selected = visibleList(sessions, withHistory({ selectedId: "old6" }));
-    expect(ids(selected.projects[0]!.rows)).toEqual(["busy", "old0", "old1", "old2", "old3", "old4", "old6"]);
-    expect(selected.projects[0]!.limitHides).toBe(1);
-  });
-
-  it("follows the search: only matches, every match, no limit", () => {
-    const list = visibleList(sessions, withHistory({ query: "old" }));
-    expect(list.needsYou).toEqual([]);
-    expect(list.projects).toHaveLength(1);
-    expect(list.projects[0]).toMatchObject({ count: 7, limitHides: 0, start: 0 });
-    expect(ids(visibleOrder(list))).toEqual(["old0", "old1", "old2", "old3", "old4", "old5", "old6"]);
-    expect(ids(visibleOrder(visibleList(sessions, options({ query: "late" }))))).toEqual(["late"]);
-  });
-
-  it("follows the given history limit", () => {
-    const one = visibleList(sessions, withHistory({ historyLimit: 1 }));
-    expect(ids(one.projects[0]!.rows)).toEqual(["busy", "old0"]);
-    expect(one.projects[0]!.limitHides).toBe(6);
-    expect(one.projects[1]!.start).toBe(4);
-    const all = visibleList(sessions, withHistory({ historyLimit: 50 }));
-    expect(all.projects[0]!.limitHides).toBe(0);
-  });
-
-  it("ignores a query of only spaces", () => {
-    expect(visibleList(sessions, withHistory({ query: "  " })).projects[0]!.limitHides).toBe(2);
-  });
-
-  it("is empty without sessions", () => {
-    const list = visibleList([], withHistory());
-    expect(list).toEqual({ needsYou: [], projects: [] });
-    expect(visibleOrder(list)).toEqual([]);
-  });
-
-  it("never cuts a stopped session with a job record", () => {
-    const job = stoppedSession({
-      id: "job",
-      project: "acme-api",
-      since: NOW - 60 * MIN,
-      job: { id: "0c3f563e", state: "done", summary: null },
-    });
-    const list = visibleList([...sessions, job], withHistory({ historyLimit: 1 }));
-    expect(ids(list.projects[0]!.rows)).toEqual(["busy", "old0", "job"]);
-    expect(list.projects[0]).toMatchObject({ count: 9, limitHides: 6 });
-  });
-});
-
-describe("visibleList with history hidden", () => {
-  const job = { id: "0c3f563e", state: "working", summary: "Nightly report" } as const;
-  const current = [
-    ...sessions,
-    stoppedSession({ id: "bg", title: "Background", project: "acme-api", since: NOW - 30 * MIN, job }),
-    makeSession({ id: "maybe", title: "Maybe", project: "zeta", liveness: "unknown" }),
-  ];
-
-  it("shows only current sessions, counts them, and leaves out groups with none", () => {
-    const list = visibleList(current, options());
-    expect(ids(list.needsYou)).toEqual(["early", "late"]);
-    expect(list.projects).toHaveLength(2);
-    expect(list.projects[0]).toMatchObject({ project: "acme-api", count: 2, limitHides: 0, start: 2 });
-    expect(list.projects[1]).toMatchObject({ project: "zeta", count: 1, limitHides: 0, start: 4 });
+    expect(list.projects).toHaveLength(3);
+    const [acme, docs, zeta] = list.projects;
+    expect(acme).toMatchObject({ project: "acme-api", count: 2, history: 3, expanded: false, start: 2 });
+    expect(ids(acme!.rows)).toEqual(["busy", "bg"]);
+    expect(docs).toMatchObject({ project: "docs-site", count: 0, history: 1, rows: [], start: 4 });
+    expect(zeta).toMatchObject({ project: "zeta", count: 1, history: 0, start: 4 });
     expect(ids(visibleOrder(list))).toEqual(["early", "late", "busy", "bg", "maybe"]);
   });
 
-  it("does not keep a selected history session on screen", () => {
-    expect(ids(visibleOrder(visibleList(current, options({ selectedId: "old6" }))))).not.toContain(
-      "old6",
-    );
+  it("shows the history of an expanded project only, under its current sessions, in the order", () => {
+    const list = visibleList(sessions, options({ expanded: new Set(["acme-api"]) }));
+    const [acme, docs, zeta] = list.projects;
+    expect(acme).toMatchObject({ count: 2, history: 3, expanded: true });
+    expect(ids(acme!.rows)).toEqual(["busy", "old0", "old1", "old2", "bg"]);
+    expect(docs).toMatchObject({ rows: [], start: 7 });
+    expect(zeta!.start).toBe(7);
+    expect(ids(visibleOrder(list))).toEqual(["early", "late", "busy", "old0", "old1", "old2", "bg", "maybe"]);
+    const docsOpen = visibleList(sessions, options({ expanded: new Set(["docs-site"]) }));
+    expect(ids(visibleOrder(docsOpen))).toEqual(["early", "late", "busy", "bg", "docs", "maybe"]);
   });
 
-  it("still searches the whole list, history included", () => {
-    const list = visibleList(current, options({ query: "docs" }));
-    expect(list.projects).toMatchObject([{ project: "docs-site", count: 1 }]);
-    expect(ids(visibleOrder(list))).toEqual(["late", "docs"]);
+  it("keeps the selected history session on screen while its project is collapsed", () => {
+    const list = visibleList(sessions, options({ selectedId: "old1" }));
+    expect(ids(list.projects[0]!.rows)).toEqual(["busy", "old1", "bg"]);
+    expect(list.projects[0]!.history).toBe(3);
+    expect(list.projects[1]!.start).toBe(5);
+  });
+
+  it("follows the search: every match, history included, and no History buttons", () => {
+    const list = visibleList(sessions, options({ query: "old" }));
+    expect(list.needsYou).toEqual([]);
+    expect(list.projects).toHaveLength(1);
+    expect(list.projects[0]).toMatchObject({ count: 0, history: 0, start: 0 });
+    expect(ids(visibleOrder(list))).toEqual(["old0", "old1", "old2"]);
+    const docs = visibleList(sessions, options({ query: "docs" }));
+    expect(docs.projects).toMatchObject([{ project: "docs-site", count: 0, history: 0 }]);
+    expect(ids(visibleOrder(docs))).toEqual(["late", "docs"]);
+  });
+
+  it("ignores a query of only spaces", () => {
+    expect(visibleList(sessions, options({ query: "  " })).projects[0]!.history).toBe(3);
+  });
+
+  it("is empty without sessions", () => {
+    const list = visibleList([], options());
+    expect(list).toEqual({ needsYou: [], projects: [] });
+    expect(visibleOrder(list)).toEqual([]);
   });
 });
 
@@ -151,8 +101,8 @@ describe("the archive", () => {
 
   it("leaves stopped archived sessions out of the list, the counts and the search", () => {
     expect(ids(listedSessions(archived, false))).toEqual(["kept", "back"]);
-    const list = visibleList(archived, withHistory());
-    expect(list.projects).toMatchObject([{ project: "zeta", count: 1 }]);
+    const list = visibleList(archived, options());
+    expect(list.projects).toMatchObject([{ project: "zeta", count: 0, history: 1, rows: [] }]);
     expect(ids(visibleOrder(visibleList(archived, options({ query: "login" }))))).toEqual([
       "back",
       "kept",
@@ -171,20 +121,25 @@ describe("the archive", () => {
 
   it("lists and searches them when they are shown", () => {
     expect(ids(listedSessions(archived, true))).toEqual(["gone", "kept", "back"]);
-    const list = visibleList(archived, withHistory({ showArchived: true }));
+    const list = visibleList(archived, options({ showArchived: true, expanded: new Set(["zeta"]) }));
     expect(ids(list.needsYou)).toEqual(["back"]);
-    expect(list.projects[0]!.count).toBe(2);
+    expect(list.projects[0]).toMatchObject({ count: 0, history: 1 });
+    expect(ids(list.projects[0]!.rows)).toEqual(["gone", "kept"]);
     const found = visibleList(archived, options({ showArchived: true, query: "login" }));
     expect(ids(visibleOrder(found))).toEqual(["back", "gone", "kept"]);
   });
 
-  it("shows them, with the history limit, while history is hidden; the other history stays hidden", () => {
-    const many = Array.from({ length: 3 }, (_, i) =>
-      stoppedSession({ id: `shelf${i}`, project: "zeta", since: NOW - i * MIN, archived: true }),
-    );
-    const list = visibleList([...archived, ...many], options({ showArchived: true, historyLimit: 2 }));
-    expect(list.projects[0]).toMatchObject({ project: "zeta", count: 4, limitHides: 2 });
-    expect(ids(list.projects[0]!.rows)).toEqual(["gone", "shelf0"]);
+  it("shows them in a collapsed project, leaving them out of its History count; the other history stays hidden", () => {
+    const shelf = stoppedSession({ id: "shelf", project: "zeta", since: NOW - MIN, archived: true });
+    const list = visibleList([...archived, shelf], options({ showArchived: true }));
+    expect(list.projects[0]).toMatchObject({ project: "zeta", count: 0, history: 1 });
+    expect(ids(list.projects[0]!.rows)).toEqual(["gone", "shelf"]);
+  });
+
+  it("shows every row of a project whose history is all archived, without a History button", () => {
+    const list = visibleList([archived[0]!], options({ showArchived: true }));
+    expect(list.projects[0]).toMatchObject({ project: "zeta", count: 0, history: 0, expanded: false });
+    expect(ids(list.projects[0]!.rows)).toEqual(["gone"]);
   });
 });
 

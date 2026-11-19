@@ -5,7 +5,7 @@ import { DEFAULT_PREFS, getPrefs, setPrefs, type Prefs } from "./prefs";
 
 afterEach(() => clearMocks());
 
-const saved: Prefs = { optionIsMeta: false, renderer: "dom", notifications: false, historyPerProject: 12 };
+const saved: Prefs = { optionIsMeta: false, renderer: "dom", notifications: false };
 
 describe("DEFAULT_PREFS", () => {
   it("matches the backend's defaults and cannot be changed", () => {
@@ -13,7 +13,6 @@ describe("DEFAULT_PREFS", () => {
       optionIsMeta: true,
       renderer: "webgl",
       notifications: true,
-      historyPerProject: 5,
     });
     expect(Object.isFrozen(DEFAULT_PREFS)).toBe(true);
   });
@@ -36,13 +35,10 @@ describe("setPrefs", () => {
     const calls: [string, unknown][] = [];
     mockIPC((cmd, args) => {
       calls.push([cmd, args]);
-      return { ...saved, historyPerProject: 50 };
+      return { ...saved, notifications: true };
     });
-    await expect(setPrefs({ ...saved, historyPerProject: 99 })).resolves.toEqual({
-      ...saved,
-      historyPerProject: 50,
-    });
-    expect(calls).toEqual([["prefs_set", { prefs: { ...saved, historyPerProject: 99 } }]]);
+    await expect(setPrefs(saved)).resolves.toEqual({ ...saved, notifications: true });
+    expect(calls).toEqual([["prefs_set", { prefs: saved }]]);
   });
 
   it("passes a failure message through", async () => {

@@ -1,4 +1,4 @@
-// Which sessions are current (the default list) and which are history (behind the "History" toggle).
+// Which sessions are current (the default list) and which are history (behind a project's "History" button).
 import { runState, type Session } from "../model/session";
 
 /**
@@ -10,7 +10,7 @@ export function isCurrent(session: Session): boolean {
   return runState(session) !== "stopped" || session.job !== null;
 }
 
-/** How many sessions the "History" toggle reveals: the history ones that are not archived. */
+/** How many sessions a project's "History" button reveals: the history ones that are not archived. */
 export function historyCount(sessions: readonly Session[]): number {
   return sessions.filter((s) => !s.archived && !isCurrent(s)).length;
 }

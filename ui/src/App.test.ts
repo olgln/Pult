@@ -48,7 +48,7 @@ const mocked = vi.mocked(appVersion);
 let backend: ReturnType<typeof fakeWatch>;
 
 const MIN = 60_000;
-/** A synthetic list: two waiting sessions, one done, one stopped (history, behind "History (1)"). */
+/** A synthetic list: two waiting sessions, one done, one stopped (history, behind its project's "History (1)"). */
 const list = (now: number) => [
   makeSession({
     id: "rate",
@@ -115,7 +115,7 @@ const title = () => screen.getByRole("heading", { level: 1 }).textContent;
 const header = () => within(screen.getByRole("main"));
 const pane = () => screen.getByRole("region", { name: "Terminal" });
 const row = (name: RegExp) => screen.getByRole("button", { name });
-/** Shows the history sessions too ("History (N)" below the list). */
+/** Shows the history sessions of the one project that has some (its "History (N)"). */
 const showHistory = async () =>
   fireEvent.click(await screen.findByRole("button", { name: /^History \(\d+\)$/ }));
 const sidebarStatus = () =>
@@ -542,21 +542,11 @@ describe("App", () => {
 
   describe("settings", () => {
     const dialog = () => screen.queryByRole("dialog", { name: "Settings" });
-    const many = (now: number) =>
-      Array.from({ length: 4 }, (_, i) =>
-        stoppedSession({ id: `old${i}`, title: `Old task ${i}`, since: now - i * MIN }),
-      );
-    const history = () =>
-      screen.getByRole<HTMLInputElement>("spinbutton", { name: "History sessions shown per project" });
-
-    it("loads the preferences once, and the history limit follows them", async () => {
-      vi.mocked(getPrefs).mockResolvedValueOnce({ ...DEFAULT_PREFS, historyPerProject: 2 });
+    it("loads the preferences once", async () => {
       render(App);
-      backend.push(many(NOW));
-      await showHistory();
-      await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(2));
+      backend.push(list(NOW));
+      await waitFor(() => expect(title()).toBe("Raise the rate limit to 120"));
       expect(getPrefs).toHaveBeenCalledOnce();
-      expect(screen.getByRole("button", { name: /Show all/ })).toBeTruthy();
     });
 
     it("opens with ⌘, and the Settings button, pausing the shortcuts, and cancels with Esc", async () => {
@@ -575,10 +565,9 @@ describe("App", () => {
       expect(setPrefs).not.toHaveBeenCalled();
     });
 
-    it("saves: the history limit and notifications at once, the terminal's Option key too", async () => {
+    it("saves: notifications at once, the terminal's Option key too", async () => {
       render(App);
-      backend.push([...many(NOW), makeSession({ id: "live", title: "Live one", status: "idle" })]);
-      await showHistory();
+      backend.push([makeSession({ id: "live", title: "Live one", status: "idle" })]);
       await fireEvent.click(await screen.findByRole("button", { name: /Live one/ }));
       await waitFor(() => expect(pane().dataset.tmuxSession).toBe("pult-live"));
       await waitFor(() => expect(pane().dataset.state).toBe("ready"));
@@ -588,18 +577,15 @@ describe("App", () => {
       await fireEvent.click(screen.getByRole("checkbox", { name: "Option key is Meta in the terminal" }));
       await fireEvent.click(screen.getByRole("checkbox", { name: "Notify when a session needs you" }));
       await fireEvent.click(screen.getByRole("radio", { name: "DOM" }));
-      await fireEvent.input(history(), { target: { value: "1" } });
       await fireEvent.click(screen.getByRole("button", { name: "Save" }));
       await waitFor(() => expect(dialog()).toBeNull());
       expect(setPrefs).toHaveBeenCalledExactlyOnceWith({
         optionIsMeta: false,
         renderer: "dom",
         notifications: false,
-        historyPerProject: 1,
       });
       expect(term.options.macOptionIsMeta).toBe(false);
-      expect(screen.getAllByRole("listitem")).toHaveLength(2); // the live one and the latest stopped one
-      backend.push([...many(NOW), makeSession({ id: "ask", title: "Asks", status: "needs_you" })]);
+      backend.push([makeSession({ id: "live", title: "Live one", status: "idle" }), makeSession({ id: "ask", title: "Asks", status: "needs_you" })]);
       await waitFor(() => expect(screen.getByRole("region", { name: "Needs you" })).toBeTruthy());
       expect(notify).not.toHaveBeenCalled();
     });

@@ -1,7 +1,6 @@
-// The list as the sidebar shows it: the archive (a running archived session stays listed), current sessions or history too, search, grouping and the history limit applied; the one order ⌘1 … ⌘9 follow.
-import { isCurrent } from "./current";
+// The list as the sidebar shows it: the archive (a running archived session stays listed), each project's current sessions or its history too, search and grouping applied; the one order ⌘1 … ⌘9 follow.
+import { historyCount, isCurrent } from "./current";
 import { sidebarSections } from "./grouping";
-import { limitHistory } from "./history";
 import { filterSessions } from "./search";
 import { runState, type Session } from "../model/session";
 
@@ -10,16 +9,16 @@ export const ROW_SHORTCUTS = 9;
 
 export interface VisibleGroup {
   project: string;
-  /** How many sessions the group has in the mode shown (current only, or history too; while searching, every match). */
+  /** How many current sessions the group has (see `isCurrent`; while searching, the current matches): its heading's count. */
   count: number;
   /** The rows on screen, in order. */
   rows: Session[];
   /**
-   * How many rows the history limit hides while the group is collapsed; 0 when it hides
-   * none or while searching (then the group has no "Show all" button).
+   * How many history sessions (not archived) the group's "History" button reveals; 0 when
+   * it has none or while searching (then the group has no such button).
    */
-  limitHides: number;
-  /** "Show all" was pressed. */
+  history: number;
+  /** The group's "History" button is pressed. */
   expanded: boolean;
   /** The position of the group's first row in `visibleOrder`. */
   start: number;
@@ -34,16 +33,12 @@ export interface VisibleList {
 export interface ViewOptions {
   /** The text in the search field; while it has words, every match is shown, history included. */
   query: string;
-  /** Never hidden by the history limit. */
+  /** Never hidden, even as a history session of a collapsed group. */
   selectedId: string | null;
-  /** The projects whose "Show all" is pressed. */
+  /** The projects whose "History" button is pressed. */
   expanded: ReadonlySet<string>;
   /** Archived sessions are listed (and searched) too; otherwise stopped archived ones are left out entirely. */
   showArchived: boolean;
-  /** History sessions are listed too (the "History" toggle); otherwise only current ones, and archived ones while those are shown. */
-  showHistory: boolean;
-  /** History sessions a collapsed project group shows; `HISTORY_LIMIT` when not given. */
-  historyLimit?: number;
 }
 
 /**
@@ -60,25 +55,24 @@ export function listedSessions(sessions: readonly Session[], showArchived: boole
 }
 
 /**
- * Whether a listed session is in the mode shown: a current one always; a history one while
- * history is shown, or while archived ones are shown if it is archived (each toggle shows its own).
+ * The rows of a collapsed group: its current sessions, the archived ones (listed only while
+ * "Archived" is on, which shows them) and the selected one, so it never vanishes.
  */
-function inMode(session: Session, options: ViewOptions): boolean {
-  return isCurrent(session) || options.showHistory || (options.showArchived && session.archived);
+function collapsedRows(sessions: readonly Session[], selectedId: string | null): Session[] {
+  return sessions.filter((s) => isCurrent(s) || s.archived || s.id === selectedId);
 }
 
 export function visibleList(sessions: readonly Session[], options: ViewOptions): VisibleList {
   const searching = options.query.trim() !== "";
   const listed = listedSessions(sessions, options.showArchived);
-  const shown = searching ? listed : listed.filter((s) => inMode(s, options));
-  const sections = sidebarSections(filterSessions(shown, options.query));
+  const sections = sidebarSections(filterSessions(listed, options.query));
   let start = sections.needsYou.length;
   const projects = sections.projects.map(({ project, sessions: all }) => {
-    const cut = limitHistory(all, options.selectedId, options.historyLimit);
-    const limitHides = searching ? 0 : cut.hidden;
+    const history = searching ? 0 : historyCount(all);
     const expanded = options.expanded.has(project);
-    const rows = limitHides > 0 && !expanded ? cut.shown : all;
-    const group = { project, count: all.length, rows, limitHides, expanded, start };
+    const rows = history > 0 && !expanded ? collapsedRows(all, options.selectedId) : all;
+    const count = all.filter(isCurrent).length;
+    const group = { project, count, rows, history, expanded, start };
     start += rows.length;
     return group;
   });

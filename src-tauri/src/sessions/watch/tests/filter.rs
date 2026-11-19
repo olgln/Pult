@@ -78,6 +78,23 @@ fn the_filter_keeps_hook_records_directly_in_the_state_folder() {
 }
 
 #[test]
+fn the_filter_keeps_only_job_states_in_job_folders() {
+    let (f, jobs) = filter_and(|p| p.jobs_dir);
+    assert!(f.is_relevant(&jobs.join("a1b2c3d4/state.json")));
+    for irrelevant in [
+        jobs.clone(),
+        jobs.join("a1b2c3d4"),
+        jobs.join("state.json"),
+        jobs.join("pins.json"),
+        jobs.join("a1b2c3d4/timeline.jsonl"),
+        jobs.join("a1b2c3d4/tmp/state.json"),
+        jobs.join("a1b2c3d4/state.json.tmp"),
+    ] {
+        assert!(!f.is_relevant(&irrelevant), "{}", irrelevant.display());
+    }
+}
+
+#[test]
 fn a_rename_from_a_temp_file_counts_for_its_final_path() {
     let home = Path::new("/nonexistent/home");
     let f = Filter::new(&Paths::from_home(home));

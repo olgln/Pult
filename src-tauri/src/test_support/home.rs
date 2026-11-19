@@ -1,5 +1,5 @@
-//! A temporary home with the app's fixtures: transcripts, registry entries, hook records and
-//! a stand-in `claude`. Never the real home.
+//! A temporary home with the app's fixtures: transcripts, registry entries, hook records,
+//! background jobs and a stand-in `claude`. Never the real home.
 
 use std::fs;
 use std::io::Write;
@@ -94,6 +94,12 @@ impl TempHome {
     /// would, creating the state folder.
     pub fn add_hook_state(&self, state: &HookState) {
         self.home.add_hook_state(state);
+    }
+
+    /// Writes `state` as the `state.json` of background job `job_id`, creating the jobs
+    /// folder; a later call replaces it.
+    pub fn add_job(&self, job_id: &str, state: &serde_json::Value) {
+        self.home.add_job(job_id, state);
     }
 
     /// Notes in the seen file that conversation `id` was seen at `at_ms`.

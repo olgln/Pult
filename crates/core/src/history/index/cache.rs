@@ -11,8 +11,9 @@ use serde_json::Value;
 use super::IndexedSession;
 
 /// Version of the cache file format. A cache with another version is ignored, so every file
-/// is read again. Version 2 added `messages` to each session's facts.
-pub(super) const CACHE_VERSION: u64 = 2;
+/// is read again. Version 2 added `messages` to each session's facts, version 3
+/// `continued_in`, version 4 `continued_at`.
+pub(super) const CACHE_VERSION: u64 = 4;
 
 #[derive(Serialize)]
 struct CacheOut<'a> {

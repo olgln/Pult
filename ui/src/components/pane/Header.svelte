@@ -140,7 +140,10 @@
     color: var(--color-cobalt);
   }
 
-  .state--done,
+  .state--done {
+    color: var(--color-done);
+  }
+
   .state--idle {
     color: var(--color-mint);
   }

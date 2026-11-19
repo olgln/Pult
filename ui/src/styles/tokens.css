@@ -38,7 +38,8 @@
   /* States */
   --color-amber: #f2b33d; /* needs you */
   --color-cobalt: #5b8cff; /* working, focus ring, accents */
-  --color-mint: #4cc38a; /* done, idle */
+  --color-mint: #4cc38a; /* idle */
+  --color-done: #f5d547; /* done: a finished turn not seen yet; lemon, apart from the amber of needs you */
   --color-signal: #f0605d; /* error */
   --color-off: #5a6577; /* not running */
   --color-amber-glow: rgb(242 179 61 / 45%);

@@ -4,6 +4,8 @@
 //!
 //! A record whose conversation ended (`SessionEnd`) is ignored everywhere. When the hook
 //! decides, a turn that ended (Done, Done seen, Idle) while subagents still run is Working.
+//! The caller gives the record with the subagents that moved on with a continuation already
+//! cleared (see `continuation`).
 //!
 //! For a row with a registry claim, the registry and the hook are each sorted into a family:
 //! busy (registry `busy`; hook Working or Needs you) or idle (anything else). When the

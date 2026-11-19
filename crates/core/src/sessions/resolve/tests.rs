@@ -81,6 +81,7 @@ fn run(
         tmux,
         hooks: &[],
         seen: &Seen::default(),
+        labels: &Labels::default(),
         now_ms: T0,
     })
 }
@@ -149,7 +150,7 @@ fn rows_are_ordered_by_project_then_newest_then_id() {
 }
 
 /// The fields of `Session` in `ui/src/lib/sessions/model/session.ts`.
-const UI_FIELDS: [&str; 10] = [
+const UI_FIELDS: [&str; 11] = [
     "id",
     "title",
     "project",
@@ -160,6 +161,7 @@ const UI_FIELDS: [&str; 10] = [
     "doing",
     "error",
     "subagents",
+    "archived",
 ];
 
 #[test]
@@ -186,6 +188,7 @@ fn serializes_with_the_ui_field_names() {
         "pids": [4242],
         "tmuxSession": "pult-1",
         "kind": "interactive",
+        "archived": false,
     });
     assert_eq!(json, expected);
     let object = json.as_object().unwrap();

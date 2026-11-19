@@ -1,6 +1,7 @@
 //! The order the CLI's picker shows sessions in (PLAN §5.5). The picker draws "New session
 //! here" first, then [`PickOrder::here`], then [`PickOrder::others`].
 //!
+//! - Archived rows are in neither list: the picker never shows them.
 //! - `here`: rows whose folder is the current folder, compared as paths (a trailing slash or
 //!   a doubled separator does not matter; the filesystem is not read, so symlinks are not
 //!   resolved). `others`: every other row, including rows with no known folder.
@@ -19,16 +20,18 @@ use super::model::{Session, SessionLiveness, Status};
 /// The rows of the picker, split by folder and ordered (see the module doc).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PickOrder<'a> {
-    /// Sessions in the current folder.
+    /// Sessions in the current folder, archived ones left out.
     pub here: Vec<&'a Session>,
-    /// Every other session.
+    /// Every other session that is not archived.
     pub others: Vec<&'a Session>,
 }
 
-/// Splits `rows` into the sessions of `cwd` and the rest, each in picker order.
+/// Splits the rows that are not archived into the sessions of `cwd` and the rest, each in
+/// picker order.
 pub fn pick_order<'a>(rows: &'a [Session], cwd: &Path) -> PickOrder<'a> {
     let (mut here, mut others): (Vec<&Session>, Vec<&Session>) = rows
         .iter()
+        .filter(|row| !row.archived)
         .partition(|row| row.cwd.as_deref().is_some_and(|dir| Path::new(dir) == cwd));
     here.sort_by(|a, b| compare(a, b));
     others.sort_by(|a, b| compare(a, b));

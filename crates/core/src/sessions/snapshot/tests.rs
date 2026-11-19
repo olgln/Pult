@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use std::time::SystemTime;
 
 mod hooks;
+mod labels;
 
 const BASIC: &str = include_str!("../../../tests/fixtures/transcripts/basic.jsonl");
 const RENAMED: &str = include_str!("../../../tests/fixtures/transcripts/renamed.jsonl");
@@ -112,6 +113,10 @@ fn paths_from_home() {
     );
     assert_eq!(paths.state_dir, Path::new("/home/dev/.pult/state"));
     assert_eq!(paths.seen_file, Path::new("/home/dev/.pult/seen.json"));
+    assert_eq!(
+        paths.labels_file,
+        Path::new("/home/dev/.pult/sessions.json")
+    );
 }
 
 #[test]

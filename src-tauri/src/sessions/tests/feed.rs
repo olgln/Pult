@@ -27,6 +27,7 @@ fn session(id: &str) -> Session {
         pids: Vec::new(),
         tmux_session: None,
         kind: None,
+        archived: false,
     }
 }
 

@@ -17,15 +17,18 @@
 //! it: there is nothing to open or resume. A background job on it keeps it listed.
 //!
 //! A spare background worker (`spare`) gets no row either: Claude Code keeps it warm for the
-//! next background job, and it holds no conversation yet.
+//! next background job, and it holds no conversation yet. Nor does a background session a
+//! conversation was continued in (`continuation`) before it has a conversation of its own.
 //!
 //! A background job never creates a row either, and never changes a row's status or
 //! liveness (those stay with the registry and the hooks); it only fills in `job`.
 //!
 //! Hook records never create a row and never change the place, pids or tmux session of a
-//! claimed row; see `hooks` for how they change its status.
+//! claimed row; see `hooks` for how they change its status. Subagents that moved on with a
+//! continuation no longer count for the source row (`continuation`).
 
 mod activity;
+mod continuation;
 mod hooks;
 mod process;
 mod project;
@@ -43,6 +46,7 @@ use crate::jobs::Job;
 use crate::processes::{Liveness, RegistryEntry};
 use crate::tmux::SessionInfo;
 use activity::{history_rank, last_activity};
+use continuation::{continued_ids, is_bare_continuation, without_moved_subagents};
 use hooks::{hooks_by_id, lamp, unclaimed_liveness};
 use process::{Claim, claims_by_id, locate, row_liveness};
 use project::ProjectNames;
@@ -82,6 +86,7 @@ pub fn resolve(sources: &Sources) -> Vec<Session> {
         .iter()
         .map(|job| (job.session_id.as_str(), job))
         .collect();
+    let continued = continued_ids(&history);
     let names = ProjectNames::new(sources.history);
     let mut ids: Vec<&str> = history.keys().chain(claims.keys()).copied().collect();
     ids.sort_unstable();
@@ -93,7 +98,9 @@ pub fn resolve(sources: &Sources) -> Vec<Session> {
             let hook = hooks.get(id).copied();
             let job = jobs.get(id).copied();
             let history = history.get(id).copied();
-            if is_spare_worker(history, claims, job) {
+            if is_spare_worker(history, claims, job)
+                || is_bare_continuation(id, history, &continued)
+            {
                 return None;
             }
             let row = build_row(id, history, claims, hook, job, sources, &names);
@@ -145,7 +152,9 @@ fn build_row(
         SessionLiveness::NotRunning => unclaimed_liveness(hook, sources.now_ms),
         claimed => claimed,
     };
-    let lamp = lamp(primary, last_activity(history, claims), hook, sources.seen);
+    let lamp_hook = without_moved_subagents(hook, history);
+    let activity = last_activity(history, claims);
+    let lamp = lamp(primary, activity, lamp_hook.as_deref(), sources.seen);
     let live_name = primary
         .filter(|_| liveness == SessionLiveness::Alive)
         .and_then(|c| c.entry.name.as_deref());

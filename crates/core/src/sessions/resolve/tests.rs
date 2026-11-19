@@ -9,6 +9,7 @@ use crate::processes::TmuxLocation;
 use crate::sessions::model::{Place, ProcessKind, Status};
 
 mod activity;
+mod continuation;
 mod hooks;
 mod job;
 mod process;

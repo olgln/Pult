@@ -1,4 +1,4 @@
-// Tests for the window's sessions: automatic and explicit opens, "Open in VS Code", rename and archive for the selection, the session shortcuts, starting a new session and selecting its row once listed, seen turns, notifications, the preferences and the settings dialog.
+// Tests for the window's sessions: automatic and explicit opens, "Open in VS Code", rename and archive for the selection or any row, the session shortcuts, starting a new session and selecting its row once listed, seen turns, notifications, the preferences and the settings dialog.
 import { flushSync } from "svelte";
 import { describe, expect, it, vi } from "vitest";
 import type { Opened } from "../backend/sessions";
@@ -188,6 +188,19 @@ describe("Workspace", () => {
       stop();
     });
 
+    it("keeps a history session selected when the history is hidden again", () => {
+      const { backend, workspace, stop } = setup();
+      backend.push([old, makeSession({ id: "live" })]);
+      workspace.view.toggleHistory();
+      workspace.choose("old");
+      flushSync();
+      workspace.view.toggleHistory();
+      flushSync();
+      expect(workspace.view.order.map((s) => s.id)).toEqual(["live"]);
+      expect(workspace.list.selectedId).toBe("old");
+      stop();
+    });
+
     it("keeps an archived session selected while archived sessions are shown, and unarchives it", async () => {
       const { backend, archive, workspace, stop } = setup();
       workspace.view.toggleArchived();
@@ -215,6 +228,38 @@ describe("Workspace", () => {
       await workspace.toggleArchive();
       const text = "Cannot archive the session: disk full";
       expect(workspace.notice.shown).toEqual({ id: "old", text, error: true });
+      stop();
+    });
+
+    it("archives a row that is not selected without selecting or opening it", async () => {
+      const { backend, archive, open, workspace, stop } = setup();
+      backend.push([makeSession({ id: "live", status: "needs_you" }), old]);
+      flushSync();
+      expect(workspace.list.selectedId).toBe("live");
+      await workspace.toggleArchiveOf("old");
+      expect(archive).toHaveBeenCalledExactlyOnceWith("old", true);
+      expect(workspace.list.selectedId).toBe("live");
+      expect(open).toHaveBeenCalledExactlyOnceWith("live");
+      stop();
+    });
+
+    it("ignores a row that may not be archived or is not in the list", async () => {
+      const { backend, archive, workspace, stop } = setup();
+      backend.push([makeSession({ id: "live", status: "working" })]);
+      flushSync();
+      await workspace.toggleArchiveOf("live");
+      await workspace.toggleArchiveOf("gone");
+      expect(archive).not.toHaveBeenCalled();
+      stop();
+    });
+
+    it("shows a row's failure only while that row is selected", async () => {
+      const { backend, archive, workspace, stop } = setup();
+      backend.push([makeSession({ id: "live", status: "needs_you" }), old]);
+      flushSync();
+      archive.mockRejectedValueOnce("Cannot archive the session: disk full");
+      await workspace.toggleArchiveOf("old");
+      expect(workspace.notice.shown).toBeNull();
       stop();
     });
   });
@@ -255,6 +300,8 @@ describe("Workspace", () => {
       const { backend, open, workspace, stop } = setup();
       backend.push(list);
       flushSync();
+      expect(workspace.view.order.map((s) => s.id)).toEqual(["early", "late", "busy"]);
+      workspace.view.toggleHistory();
       expect(workspace.view.order.map((s) => s.id)).toEqual(["early", "late", "busy", "old"]);
       workspace.shortcut({ kind: "row", index: 2 });
       expect(workspace.list.selectedId).toBe("busy");
@@ -440,6 +487,7 @@ describe("Workspace", () => {
       const old = Array.from({ length: 4 }, (_, i) => stoppedSession({ id: `old${i}`, since: NOW - i }));
       backend.push(old);
       flushSync();
+      workspace.view.toggleHistory();
       expect(workspace.view.order).toHaveLength(4); // the default limit, 5
       const list = new SessionList(fakeWatch().watch);
       const watch = vi.spyOn(list, "start");

@@ -1,5 +1,5 @@
-// Tests for the window shell with the backend mocked: layout, version, live list, selection, opening and starting sessions, Open in VS Code, rename, archive, shortcuts and their hints, clock, settings.
-import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+// Tests for the window shell with the backend mocked: layout, version, live list, selection, opening and starting sessions, Open in VS Code, rename, archive from the header and from a row, shortcuts and their hints, clock, settings.
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App.svelte";
 import { appVersion } from "./lib/backend/app";
@@ -46,7 +46,7 @@ const mocked = vi.mocked(appVersion);
 let backend: ReturnType<typeof fakeWatch>;
 
 const MIN = 60_000;
-/** A synthetic list: two waiting sessions, one done, one stopped. */
+/** A synthetic list: two waiting sessions, one done, one stopped (history, behind "History (1)"). */
 const list = (now: number) => [
   makeSession({
     id: "rate",
@@ -107,8 +107,13 @@ afterEach(() => {
 });
 
 const title = () => screen.getByRole("heading", { level: 1 }).textContent;
+/** The pane, whose header holds the selected session's actions (the rows have their own). */
+const header = () => within(screen.getByRole("main"));
 const pane = () => screen.getByRole("region", { name: "Terminal" });
 const row = (name: RegExp) => screen.getByRole("button", { name });
+/** Shows the history sessions too ("History (N)" below the list). */
+const showHistory = async () =>
+  fireEvent.click(await screen.findByRole("button", { name: /^History \(\d+\)$/ }));
 const sidebarStatus = () =>
   screen.getByRole("navigation", { name: "Session list" }).textContent?.trim();
 
@@ -156,6 +161,7 @@ describe("App", () => {
     await waitFor(() => expect(pane().dataset.tmuxSession).toBe("pult-rate"));
     expect(openSession).toHaveBeenCalledExactlyOnceWith("rate");
     backend.push(list(NOW)); // a refresh does not open it again
+    await showHistory();
     await fireEvent.click(row(/Audit the logging setup/));
     await waitFor(() => expect(pane().dataset.tmuxSession).toBe("pult-audit"));
     await fireEvent.click(row(/Audit the logging setup/));
@@ -273,8 +279,9 @@ describe("App", () => {
   it("archives a stopped session, empties the pane, and shows it again on request", async () => {
     render(App);
     backend.push(list(NOW));
+    await showHistory();
     await fireEvent.click(await screen.findByRole("button", { name: /Audit the logging setup/ }));
-    await fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+    await fireEvent.click(header().getByRole("button", { name: "Archive" }));
     expect(archiveSession).toHaveBeenCalledExactlyOnceWith("audit", true);
     const archived = list(NOW).map((s) => (s.id === "audit" ? { ...s, archived: true } : s));
     backend.push(archived);
@@ -282,8 +289,21 @@ describe("App", () => {
     expect(screen.queryByRole("button", { name: /Audit the logging setup/ })).toBeNull();
     await fireEvent.click(screen.getByRole("button", { name: "Archived (1)" }));
     await fireEvent.click(screen.getByRole("button", { name: /Audit the logging setup/ }));
-    await fireEvent.click(screen.getByRole("button", { name: "Unarchive" }));
+    await fireEvent.click(header().getByRole("button", { name: "Unarchive" }));
     expect(archiveSession).toHaveBeenLastCalledWith("audit", false);
+  });
+
+  it("archives a stopped session from its row without opening it", async () => {
+    render(App);
+    backend.push(list(NOW));
+    const rows = within(await screen.findByRole("navigation", { name: "Session list" }));
+    await waitFor(() => expect(title()).toBe("Raise the rate limit to 120"));
+    await showHistory();
+    // Only the stopped row has the button; the others are running.
+    await fireEvent.click(rows.getByRole("button", { name: "Archive" }));
+    expect(archiveSession).toHaveBeenCalledExactlyOnceWith("audit", true);
+    expect(title()).toBe("Raise the rate limit to 120");
+    expect(vi.mocked(openSession).mock.calls).toEqual([["rate"]]);
   });
 
   it("keeps the selection by id when the list refreshes", async () => {
@@ -359,7 +379,7 @@ describe("App", () => {
 
     it("opens the n-th row of the sidebar's order on ⌘n, from the terminal too, without typing it", async () => {
       await ready();
-      // The order on screen: rate, style (Needs you), then flaky, audit (acme-api).
+      // The order on screen: rate, style (Needs you), then flaky (acme-api); audit is history.
       const term = terminals.fake!.terms.at(-1)!;
       const event = press("3", {}, pane());
       expect(term.keyHandler!(event)).toBe(false); // xterm.js leaves it alone
@@ -398,14 +418,14 @@ describe("App", () => {
       expect(document.activeElement).toBe(box);
       expect([box.selectionStart, box.selectionEnd]).toEqual([0, 5]);
       await fireEvent.keyDown(box, { key: "Escape" });
-      await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(4));
+      await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(3)); // history hidden
       expect(document.activeElement).not.toBe(box);
     });
 
     it("shows the row digits while ⌘ is held", async () => {
       await ready();
       press("Meta");
-      await waitFor(() => expect(document.querySelectorAll(".when.hint")).toHaveLength(4));
+      await waitFor(() => expect(document.querySelectorAll(".when.hint")).toHaveLength(3));
       window.dispatchEvent(new KeyboardEvent("keyup", { key: "Meta" }));
       await waitFor(() => expect(document.querySelectorAll(".when.hint")).toHaveLength(0));
     });
@@ -510,12 +530,13 @@ describe("App", () => {
         stoppedSession({ id: `old${i}`, title: `Old task ${i}`, since: now - i * MIN }),
       );
     const history = () =>
-      screen.getByRole<HTMLInputElement>("spinbutton", { name: "Stopped sessions shown per project" });
+      screen.getByRole<HTMLInputElement>("spinbutton", { name: "History sessions shown per project" });
 
     it("loads the preferences once, and the history limit follows them", async () => {
       vi.mocked(getPrefs).mockResolvedValueOnce({ ...DEFAULT_PREFS, historyPerProject: 2 });
       render(App);
       backend.push(many(NOW));
+      await showHistory();
       await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(2));
       expect(getPrefs).toHaveBeenCalledOnce();
       expect(screen.getByRole("button", { name: /Show all/ })).toBeTruthy();
@@ -540,6 +561,7 @@ describe("App", () => {
     it("saves: the history limit and notifications at once, the terminal's Option key too", async () => {
       render(App);
       backend.push([...many(NOW), makeSession({ id: "live", title: "Live one", status: "idle" })]);
+      await showHistory();
       await fireEvent.click(await screen.findByRole("button", { name: /Live one/ }));
       await waitFor(() => expect(pane().dataset.tmuxSession).toBe("pult-live"));
       await waitFor(() => expect(pane().dataset.state).toBe("ready"));

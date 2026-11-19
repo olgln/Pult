@@ -9,6 +9,7 @@ export function makeSession(overrides: Partial<Session> = {}): Session {
   return {
     id: "s1",
     title: "Sample session",
+    detail: null,
     project: "acme-api",
     cwd: "/work/acme-api",
     branch: "main",
@@ -24,6 +25,7 @@ export function makeSession(overrides: Partial<Session> = {}): Session {
     tmuxSession: "pult-acme-api",
     kind: "interactive",
     archived: false,
+    job: null,
     ...overrides,
   };
 }

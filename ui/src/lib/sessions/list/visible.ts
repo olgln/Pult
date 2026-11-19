@@ -1,4 +1,5 @@
-// The list as the sidebar shows it: the archive (a running archived session stays listed), search, grouping and the history limit applied; the one order ⌘1 … ⌘9 follow.
+// The list as the sidebar shows it: the archive (a running archived session stays listed), current sessions or history too, search, grouping and the history limit applied; the one order ⌘1 … ⌘9 follow.
+import { isCurrent } from "./current";
 import { sidebarSections } from "./grouping";
 import { limitHistory } from "./history";
 import { filterSessions } from "./search";
@@ -9,7 +10,7 @@ export const ROW_SHORTCUTS = 9;
 
 export interface VisibleGroup {
   project: string;
-  /** How many sessions the group has (that match the search). */
+  /** How many sessions the group has in the mode shown (current only, or history too; while searching, every match). */
   count: number;
   /** The rows on screen, in order. */
   rows: Session[];
@@ -31,7 +32,7 @@ export interface VisibleList {
 }
 
 export interface ViewOptions {
-  /** The text in the search field; while it has words, every match is shown. */
+  /** The text in the search field; while it has words, every match is shown, history included. */
   query: string;
   /** Never hidden by the history limit. */
   selectedId: string | null;
@@ -39,7 +40,9 @@ export interface ViewOptions {
   expanded: ReadonlySet<string>;
   /** Archived sessions are listed (and searched) too; otherwise stopped archived ones are left out entirely. */
   showArchived: boolean;
-  /** Stopped sessions a collapsed project group shows; `HISTORY_LIMIT` when not given. */
+  /** History sessions are listed too (the "History" toggle); otherwise only current ones, and archived ones while those are shown. */
+  showHistory: boolean;
+  /** History sessions a collapsed project group shows; `HISTORY_LIMIT` when not given. */
   historyLimit?: number;
 }
 
@@ -56,10 +59,19 @@ export function listedSessions(sessions: readonly Session[], showArchived: boole
   return sessions.filter((s) => isListed(s, showArchived));
 }
 
+/**
+ * Whether a listed session is in the mode shown: a current one always; a history one while
+ * history is shown, or while archived ones are shown if it is archived (each toggle shows its own).
+ */
+function inMode(session: Session, options: ViewOptions): boolean {
+  return isCurrent(session) || options.showHistory || (options.showArchived && session.archived);
+}
+
 export function visibleList(sessions: readonly Session[], options: ViewOptions): VisibleList {
   const searching = options.query.trim() !== "";
   const listed = listedSessions(sessions, options.showArchived);
-  const sections = sidebarSections(filterSessions(listed, options.query));
+  const shown = searching ? listed : listed.filter((s) => inMode(s, options));
+  const sections = sidebarSections(filterSessions(shown, options.query));
   let start = sections.needsYou.length;
   const projects = sections.projects.map(({ project, sessions: all }) => {
     const cut = limitHistory(all, options.selectedId, options.historyLimit);

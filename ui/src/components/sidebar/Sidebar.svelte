@@ -1,4 +1,4 @@
-<!-- Left column: title strip (drag region, room for the window buttons), search, the grouped session list as the view shows it (or why there is none yet) with the archive toggle below it, "New session", and a quiet "Settings". -->
+<!-- Left column: title strip (drag region, room for the window buttons), search, the grouped session list as the view shows it (or why there is none yet) with the history and archive toggles below it, "New session", and a quiet "Settings". -->
 <script lang="ts">
   import NewSessionButton from "./NewSessionButton.svelte";
   import SearchField from "./SearchField.svelte";
@@ -12,6 +12,7 @@
     view,
     now,
     onselect,
+    onarchive,
     onnew,
     onsettings,
     version,
@@ -23,6 +24,8 @@
     view: ListView;
     now: number;
     onselect: (id: string) => void;
+    /** A row's "Archive" / "Unarchive", without selecting it; the rows have no such button without it. */
+    onarchive?: (id: string) => void;
     onnew?: () => void;
     /** Opens the settings dialog; no "Settings" button without it. */
     onsettings?: () => void;
@@ -66,6 +69,8 @@
           {now}
           selectedId={view.selectedId}
           {onselect}
+          {onarchive}
+          ambiguous={view.ambiguous}
           {hints}
         />
       {/if}
@@ -81,18 +86,31 @@
           {now}
           selectedId={view.selectedId}
           {onselect}
+          {onarchive}
+          ambiguous={view.ambiguous}
           {hints}
         />
       {/each}
       {#if view.emptyNote}
         <p class="empty">{view.emptyNote}</p>
       {/if}
-      {#if view.archiveToggle}
-        <button
-          type="button"
-          class="archived"
-          onclick={() => view.toggleArchived()}>{view.archiveToggle}</button
-        >
+      {#if view.historyToggle || view.archiveToggle}
+        <div class="toggles">
+          {#if view.historyToggle}
+            <button
+              type="button"
+              class="toggle"
+              onclick={() => view.toggleHistory()}>{view.historyToggle}</button
+            >
+          {/if}
+          {#if view.archiveToggle}
+            <button
+              type="button"
+              class="toggle"
+              onclick={() => view.toggleArchived()}>{view.archiveToggle}</button
+            >
+          {/if}
+        </div>
       {/if}
     {/if}
   </nav>
@@ -138,15 +156,21 @@
     color: var(--color-muted);
   }
 
-  .archived {
+  .toggles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
     margin-top: 14px;
+  }
+
+  .toggle {
     padding: 3px var(--space-2);
     border-radius: var(--radius-row);
     font-size: var(--text-sm);
     color: var(--color-muted);
   }
 
-  .archived:hover {
+  .toggle:hover {
     background: var(--color-hover);
     color: inherit;
   }

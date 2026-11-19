@@ -2,7 +2,7 @@
 import type { Prefs } from "../backend/prefs";
 import type { Renderer } from "../terminal/renderer";
 
-/** The range of "Stopped sessions shown per project"; the backend clamps to it too. */
+/** The range of "History sessions shown per project"; the backend clamps to it too. */
 export const HISTORY_MIN = 1;
 export const HISTORY_MAX = 50;
 

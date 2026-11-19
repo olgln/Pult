@@ -56,7 +56,7 @@
       Notify when a session needs you
     </label>
 
-    <label class="field-label history-label" for="{uid}-history">Stopped sessions shown per project</label>
+    <label class="field-label history-label" for="{uid}-history">History sessions shown per project</label>
     <input
       id="{uid}-history"
       class="history"

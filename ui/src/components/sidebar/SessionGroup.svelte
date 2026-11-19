@@ -17,6 +17,8 @@
     expanded = false,
     ontoggle,
     hints = false,
+    ambiguous = new Set(),
+    onarchive,
   }: {
     title: string;
     /** The rows on screen, in order. */
@@ -38,6 +40,10 @@
     ontoggle?: () => void;
     /** Shows the rows' ⌘-digits (while ⌘ is held). */
     hints?: boolean;
+    /** The ids of same-titled sessions; their rows show the detail line. */
+    ambiguous?: ReadonlySet<string>;
+    /** A row's "Archive" / "Unarchive"; the rows have no such button without it. */
+    onarchive?: (id: string) => void;
   } = $props();
 
   const id = $props.id();
@@ -58,6 +64,8 @@
           {onselect}
           digit={rowDigit(start + i)}
           hint={hints}
+          ambiguous={ambiguous.has(session.id)}
+          {onarchive}
         />
       </li>
     {/each}

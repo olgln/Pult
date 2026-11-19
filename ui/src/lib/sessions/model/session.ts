@@ -23,10 +23,25 @@ export interface Doing {
   detail: string;
 }
 
+/** The state of Claude Code's background-job record; `blocked` waits for the user's input. */
+export type JobState = "working" | "done" | "blocked" | "other";
+
+/** Claude Code's background-job record of a conversation. */
+export interface Job {
+  state: JobState;
+  /** What the job is about or has done, in a line; null when the record has none. */
+  summary: string | null;
+}
+
 export interface Session {
   /** The conversation id. */
   id: string;
   title: string;
+  /**
+   * A generated title or the first prompt, when it differs from `title`; tells
+   * same-titled sessions apart.
+   */
+  detail: string | null;
   /** Display name of the project folder. */
   project: string;
   /** The project folder, when known. */
@@ -54,6 +69,8 @@ export interface Session {
   kind: Kind | null;
   /** The user archived it in Pult: hidden from the list unless archived sessions are shown. */
   archived: boolean;
+  /** Claude Code's background-job record for this conversation, when it has one. */
+  job: Job | null;
 }
 
 /**

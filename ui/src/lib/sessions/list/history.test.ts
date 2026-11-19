@@ -11,7 +11,7 @@ const stopped = (count: number) =>
   Array.from({ length: count }, (_, i) => stoppedSession({ id: `old${i}`, since: NOW - i * MIN }));
 
 describe("limitHistory", () => {
-  it("shows five stopped sessions by default", () => {
+  it("shows five history sessions by default", () => {
     expect(HISTORY_LIMIT).toBe(5);
     expect(limitHistory(stopped(7), null)).toEqual({
       shown: stopped(5),
@@ -19,16 +19,18 @@ describe("limitHistory", () => {
     });
   });
 
-  it("keeps every live and unknown session and the most recent stopped ones, in order", () => {
+  it("keeps every current session and the most recent history ones, in order", () => {
     const list = [
       makeSession({ id: "live" }),
       makeSession({ id: "unknown", liveness: "unknown", place: null }),
+      // Stopped, but with a background-job record: current, never cut.
+      stoppedSession({ id: "job", since: NOW - 20 * MIN, job: { state: "done", summary: null } }),
       stoppedSession({ id: "older", since: NOW - 5 * MIN }),
       stoppedSession({ id: "newest", since: NOW }),
       stoppedSession({ id: "oldest", since: NOW - 9 * MIN }),
     ];
     const result = limitHistory(list, null, 2);
-    expect(ids(result.shown)).toEqual(["live", "unknown", "older", "newest"]);
+    expect(ids(result.shown)).toEqual(["live", "unknown", "job", "older", "newest"]);
     expect(result.hidden).toBe(1);
   });
 

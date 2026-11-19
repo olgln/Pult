@@ -55,13 +55,13 @@ pub fn apply(previous: Option<&HookState>, input: &HookInput, env: &Env) -> Opti
             set(&mut next, Working, activity);
         }
         HookEvent::PermissionRequest => set(&mut next, NeedsYou, Some(requested(input))),
+        // `agent_needs_input` / `agent_completed` are about another (background) session,
+        // sent to every open session that watches the agents list; they change nothing here
+        // (that session's own job state says it needs input).
         HookEvent::Notification => match input.notification_type.as_deref() {
-            Some(
-                "permission_prompt"
-                | "elicitation_dialog"
-                | "elicitation_url_dialog"
-                | "agent_needs_input",
-            ) => keep_activity(&mut next, NeedsYou),
+            Some("permission_prompt" | "elicitation_dialog" | "elicitation_url_dialog") => {
+                keep_activity(&mut next, NeedsYou)
+            }
             Some("elicitation_complete" | "elicitation_response")
                 if prev.is_some_and(|p| p.status == NeedsYou) =>
             {

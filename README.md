@@ -68,7 +68,7 @@ crates/core/        pult-core: all session logic, no Tauri and no UI. Dependenci
                     reading, id and title checks, saving
     resolve/        merging history, registry, tmux, hook records, jobs and labels into
                     rows: title, project, describing process, hook status, last activity,
-                    archived, job
+                    archived, job; spare background workers get no row
     snapshot/       one call that reads every source and returns the list; edit.rs holds
                     what the user changes from the list (seen, rename, archive)
     pick/           the order of the CLI picker: this folder first, running before stopped
@@ -249,7 +249,9 @@ Pult never edits the tmux configuration and never binds keys by itself.
   heading, counting its current sessions; below them a "History (N)" button shows that
   project's older conversations (not archived) under its current ones, and "Hide history"
   folds them again, each project on its own. The selected session stays shown either way;
-  the search finds every match, history included.
+  the search finds every match, history included. Claude Code's spare background workers
+  (kept warm for the next background job, with no job state and no history yet) are not
+  listed; one shows up once a background job takes it.
 - Sessions with the same title in one project get a second line (the generated title or the
   first prompt) that tells them apart.
 - Archive / Unarchive: the button on a row (shown on hover or keyboard focus) or in the

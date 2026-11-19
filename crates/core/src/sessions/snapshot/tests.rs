@@ -3,7 +3,9 @@
 
 use super::*;
 use crate::sessions::model::{JobState, Place, SessionLiveness, Status};
-use crate::testing::{FakeProcesses, PrivateServer, TempDir, fixture, started_at};
+use crate::testing::{
+    FakeHome, FakeProcesses, PrivateServer, TempDir, fixture, registry_entry, started_at,
+};
 use std::collections::BTreeMap;
 use std::time::SystemTime;
 
@@ -16,7 +18,8 @@ const MESSY: &str = include_str!("../../../tests/fixtures/transcripts/messy.json
 
 /// The registry fixture's interactive entry (pid 4242, tmux session `work`).
 const ID_TMUX: &str = "00000000-0000-4000-8000-000000004242";
-/// The registry fixture's background job (pid 4243); it has no history file.
+/// The registry fixture's background job (pid 4243); it has no history file, only the job
+/// state [`Home::with_fixtures`] writes ([`put_job_state`]).
 const ID_JOB: &str = "00000000-0000-4000-8000-000000004243";
 /// The registry fixture whose `pid` field disagrees with its file name (4247).
 const ID_CONFLICT: &str = "00000000-0000-4000-8000-000000004247";
@@ -47,6 +50,7 @@ impl Home {
             }
             fs::copy(&path, registry.join(name)).unwrap();
         }
+        put_job_state(&home.paths(), r#"{"state":"working"}"#);
         home
     }
 
@@ -81,6 +85,16 @@ impl Home {
         }
         out
     }
+}
+
+/// Writes `json` with `"sessionId": ID_JOB` added as the state of the fixture's job
+/// `a1b2c3d4` (its registry `jobId`), replacing any state there.
+fn put_job_state(paths: &Paths, json: &str) {
+    let mut state: serde_json::Value = serde_json::from_str(json).unwrap();
+    state["sessionId"] = ID_JOB.into();
+    let dir = paths.jobs_dir.join("a1b2c3d4");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("state.json"), state.to_string()).unwrap();
 }
 
 /// The fixture processes 4242 and 4243 are running; nothing else is.
@@ -146,8 +160,9 @@ fn merges_history_registry_and_liveness() {
     let conflicting = row(&sessions, ID_CONFLICT);
     assert_eq!(conflicting.liveness, SessionLiveness::Unknown);
     assert_eq!(sessions.len(), 5);
-    // A background job without a history file still gets a row.
+    // A background job with a job state but no history file still gets a row.
     let job = row(&sessions, ID_JOB);
+    assert_eq!(job.job.as_ref().map(|j| j.state), Some(JobState::Working));
     assert_eq!(job.liveness, SessionLiveness::Alive);
     assert_eq!(job.place, Some(Place::Background));
     assert_eq!(job.status, Status::Working);
@@ -166,10 +181,7 @@ fn background_jobs_are_attached_and_only_read() {
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join("state.json"), json).unwrap();
     };
-    put_job(
-        "b0000001",
-        &format!(r#"{{"state":"blocked","needs":"Approve it","sessionId":"{ID_JOB}"}}"#),
-    );
+    put_job_state(&home.paths(), r#"{"state":"blocked","needs":"Approve it"}"#);
     put_job(
         "b0000002",
         &format!(r#"{{"state":"done","detail":"Finished","resumeSessionId":"{ID_MESSY}"}}"#),
@@ -188,6 +200,30 @@ fn background_jobs_are_attached_and_only_read() {
     assert_eq!(messy.liveness, SessionLiveness::NotRunning);
     assert_eq!(row(&sessions, ID_RENAMED).job, None);
     assert_eq!(home.tree(), before, "nothing is written");
+}
+
+#[test]
+fn a_spare_worker_is_left_out_until_it_is_claimed() {
+    const SPARE: &str = "00000000-0000-4000-8000-000000005000";
+    let home = FakeHome::new("snapshot-spare");
+    let mut spare = registry_entry(5000, SPARE);
+    spare["kind"] = "bg".into();
+    spare["procStart"] = "Thu Nov  2 07:05:09 2023".into();
+    home.add_registry_entry(&spare);
+    // Its job folder holds only `tmp/`, and it has no history file.
+    fs::create_dir_all(home.paths().jobs_dir.join("c0000001/tmp")).unwrap();
+    let procs = FakeProcesses::new([(5000, started_at("Thu Nov  2 07:05:09 2023"))]);
+    let mut snap = Snapshotter::new(home.paths(), None);
+    assert!(snap.snapshot(&procs).is_empty());
+
+    home.add_job(
+        "c0000001",
+        &serde_json::json!({"state": "working", "sessionId": SPARE}),
+    );
+    let sessions = snap.snapshot(&procs);
+    assert_eq!(sessions.len(), 1);
+    assert_eq!(sessions[0].id, SPARE);
+    assert_eq!(sessions[0].liveness, SessionLiveness::Alive);
 }
 
 #[test]
@@ -222,6 +258,7 @@ fn unlistable_history_folder_still_gives_the_registry() {
         include_str!("../../../tests/fixtures/registry/4243.json"),
     )
     .unwrap();
+    put_job_state(&paths, r#"{"state":"working"}"#);
 
     let mut snap = Snapshotter::new(paths.clone(), None);
     let sessions = snap.snapshot(&running());

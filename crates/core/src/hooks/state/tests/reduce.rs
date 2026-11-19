@@ -261,7 +261,6 @@ fn some_notifications_need_you() {
         "permission_prompt",
         "elicitation_dialog",
         "elicitation_url_dialog",
-        "agent_needs_input",
     ] {
         assert_eq!(
             applied(None, &notification(Some(kind)), T0).status,
@@ -292,7 +291,12 @@ fn other_notifications_change_nothing() {
         apply(Some(&prev(Done)), &load("notification_idle"), &env(T0)),
         None
     );
-    for kind in [Some("agent_completed"), Some("auth_success"), None] {
+    for kind in [
+        Some("agent_needs_input"),
+        Some("agent_completed"),
+        Some("auth_success"),
+        None,
+    ] {
         assert_eq!(apply(None, &notification(kind), &env(T0)), None, "{kind:?}");
     }
 }

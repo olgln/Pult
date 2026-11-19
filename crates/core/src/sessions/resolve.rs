@@ -169,6 +169,7 @@ fn build_row(
         kind: primary.map(|c| c.entry.kind),
         archived: sources.labels.is_archived(id),
         job: job.map(|job| SessionJob {
+            id: job.job_id.clone(),
             state: job.state,
             summary: job.summary.clone(),
         }),

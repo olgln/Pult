@@ -100,6 +100,9 @@ pub use crate::jobs::JobState;
 /// `ui/src/lib/sessions/model/session.ts`). Says nothing about whether a process runs it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SessionJob {
+    /// The job's short id, its folder name under `jobs/` (e.g. `0c3f563e`): what
+    /// `claude rm` accepts.
+    pub id: String,
     pub state: JobState,
     /// What a blocked job needs, a finished job's result, else its status line; one line.
     pub summary: Option<String>,

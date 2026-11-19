@@ -21,6 +21,7 @@ mod launcher;
 mod locate;
 mod opened;
 mod recheck;
+mod remove;
 mod target;
 
 const ID: &str = "0b5e6c1a-7d2f-4e88-9a10-3c4d5e6f7a8b";

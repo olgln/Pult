@@ -5,6 +5,7 @@
   import PaneNote from "./PaneNote.svelte";
   import TerminalPool from "../terminal/TerminalPool.svelte";
   import type { ListState } from "../../lib/sessions/list/list.svelte";
+  import type { EditorNotice } from "../../lib/sessions/open/editor.svelte";
   import { NO_PANE, paneNote, type Pane } from "../../lib/sessions/open/pane";
   import type { Session } from "../../lib/sessions/model/session";
   import type { TerminalDeps, TerminalState } from "../../lib/terminal/deps";
@@ -17,7 +18,9 @@
     listState = "ready",
     pane = NO_PANE,
     pool = EMPTY_POOL,
+    editorNotice = null,
     onopen,
+    onopenineditor,
     onended,
     terminalDeps,
   }: {
@@ -29,8 +32,12 @@
     pane?: Pane;
     /** The attached terminals; only `pool.shown` is visible. */
     pool?: Pool;
+    /** The "Open in VS Code" notice; shown only in the header of the session it was made for. */
+    editorNotice?: EditorNotice | null;
     /** Opens the selected session: "Open session", "Try again", "Reconnect". */
     onopen: () => void;
+    /** "Open in VS Code" in the header; disabled without it. */
+    onopenineditor?: () => void;
     /** A pooled terminal ended or could not open. */
     onended: (key: number) => void;
     /** Tests replace xterm.js and the backend here. */
@@ -38,11 +45,12 @@
   } = $props();
 
   const note = $derived(session && paneNote(pane, session));
+  const notice = $derived(editorNotice?.id === session?.id ? editorNotice : null);
 </script>
 
 <main class="main">
   {#if session}
-    <Header {session} {now} />
+    <Header {session} {now} {notice} {onopenineditor} />
     {#if note}
       <PaneNote {note} onaction={onopen} />
     {/if}

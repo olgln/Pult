@@ -1,4 +1,4 @@
-// Tests for the main pane: header, the shown pooled terminal (others hidden but attached), notes in its place, empty state.
+// Tests for the main pane: header with "Open in VS Code" and its notice, the shown pooled terminal (others hidden but attached), notes in its place, empty state.
 import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
 import SessionPane from "./SessionPane.svelte";
@@ -53,6 +53,17 @@ describe("SessionPane", () => {
     setup({ pane: { kind: "opening", id: "s1" }, pool: hidePool(twoPooled) });
     expect(screen.getByRole("status").textContent?.trim()).toBe("Opening…");
     expect(screen.getAllByRole("region")).toHaveLength(1);
+  });
+
+  it("wires Open in VS Code and shows its notice only for the session it was made for", async () => {
+    const onopenineditor = vi.fn();
+    const notice = { id: "s1", text: "Opened in VS Code.", error: false };
+    const { rerender } = setup({ onopenineditor, editorNotice: notice });
+    await fireEvent.click(screen.getByRole("button", { name: "Open in VS Code" }));
+    expect(onopenineditor).toHaveBeenCalledOnce();
+    expect(screen.getByRole("status").textContent).toBe("Opened in VS Code.");
+    await rerender({ editorNotice: { ...notice, id: "other" } });
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("offers to open a session that was not opened automatically", async () => {

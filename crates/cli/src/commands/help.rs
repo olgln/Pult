@@ -1,4 +1,4 @@
-//! `pult --help` and `pult --version`.
+//! `pult --help` (every command, the picker's keys) and `pult --version`.
 
 use std::io::{self, Write};
 
@@ -17,17 +17,28 @@ fn help_text() -> String {
         "pult {version}\n\
          Control panel for Claude Code sessions.\n\
          \n\
-         Usage: pult [OPTION]\n       \
+         Usage: pult [pick]\n       \
          pult list [--json]\n       \
-         pult hooks status | install [--yes] | uninstall [--yes]\n\
+         pult attach <number | id>\n       \
+         pult new [-- <claude flags>...]\n       \
+         pult hooks status | install [--yes] | uninstall [--yes]\n       \
+         pult hook\n\
          \n\
          Commands:\n  \
+         pick               Choose a session, or a new one here, from a list (also: pult)\n  \
          list               Print every session: status, place, project, title, last activity\n  \
          list --json        Print the sessions as JSON\n  \
+         attach <target>    Open a session in this terminal: a Pult session number (3 for\n                     \
+         pult-3) or a session id or its prefix; never starts a second copy\n  \
+         new [-- flags]     Start a new conversation in this folder; flags go to claude\n  \
          hooks status       Show whether Pult's hooks are in Claude Code's settings\n  \
          hooks install      Show the change that adds them; --yes applies it\n  \
          hooks uninstall    Show the change that removes them; --yes applies it\n  \
          hook               Used by Claude Code hooks; not for manual use\n\
+         \n\
+         Picker keys: arrows, PgUp/PgDn, Home/End move; type to filter; Enter opens;\n\
+         Esc clears the filter, then quits; Ctrl-C quits. Inside tmux, pult switches the\n\
+         current client to the session instead of nesting tmux.\n\
          \n\
          Options:\n  \
          -h, --help         Print this help\n  \

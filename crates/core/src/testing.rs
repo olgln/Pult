@@ -6,8 +6,8 @@
 //! drop; [`FakeHome`] a temp home with Claude Code's files (and Pult's hook records and
 //! seen file) written into it; [`StandIn`] a harmless stand-in for `claude`;
 //! [`FakeProcesses`] a process table with fixed answers; `builders` small test values
-//! ([`session_name`], [`registry_entry`], [`hook_record`]); [`fixture`] the path of a
-//! synthetic fixture file.
+//! ([`session_name`], [`registry_entry`], [`hook_record`], [`session_row`]); [`fixture`] the
+//! path of a synthetic fixture file.
 
 mod builders;
 mod fake_home;
@@ -18,7 +18,7 @@ mod temp_dir;
 
 use std::path::{Path, PathBuf};
 
-pub use builders::{hook_record, registry_entry, session_name};
+pub use builders::{hook_record, registry_entry, session_name, session_row};
 pub use fake_home::{FakeHome, PROJECT_DIR};
 pub use fake_processes::{FakeProcesses, started_at};
 pub use private_server::PrivateServer;

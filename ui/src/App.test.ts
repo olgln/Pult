@@ -1,8 +1,9 @@
-// Tests for the window shell with the backend mocked: layout, version, live list, selection, opening and starting sessions, clock.
+// Tests for the window shell with the backend mocked: layout, version, live list, selection, opening and starting sessions, Open in VS Code, clock.
 import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App.svelte";
 import { appVersion } from "./lib/backend/app";
+import { openInEditor } from "./lib/backend/editor";
 import { notify } from "./lib/backend/notify";
 import {
   markSeen,
@@ -21,6 +22,7 @@ vi.mock("./lib/backend/sessions", () => ({
   newSession: vi.fn(),
   markSeen: vi.fn(),
 }));
+vi.mock("./lib/backend/editor", () => ({ openInEditor: vi.fn() }));
 vi.mock("./lib/backend/folder", () => ({ pickFolder: vi.fn() }));
 vi.mock("./lib/backend/notify", () => ({ notify: vi.fn() }));
 // jsdom cannot run xterm.js: the terminal pane gets fakes, reachable from the tests.
@@ -78,6 +80,8 @@ beforeEach(() => {
   vi.mocked(markSeen).mockResolvedValue();
   vi.mocked(notify).mockReset();
   vi.mocked(notify).mockResolvedValue();
+  vi.mocked(openInEditor).mockReset();
+  vi.mocked(openInEditor).mockResolvedValue({ copied: "pult attach 3" });
 });
 
 afterEach(() => {
@@ -211,6 +215,19 @@ describe("App", () => {
     await waitFor(() =>
       expect(notify).toHaveBeenCalledExactlyOnceWith("Pick a name", "Needs you · acme-api"),
     );
+  });
+
+  it("opens the selected session in VS Code and drops the notice on another selection", async () => {
+    render(App);
+    backend.push(list(Date.now()));
+    backend.ready();
+    await waitFor(() => expect(title()).toBe("Raise the rate limit to 120"));
+    await fireEvent.click(screen.getByRole("button", { name: "Open in VS Code" }));
+    expect(openInEditor).toHaveBeenCalledExactlyOnceWith("rate");
+    const notice = await screen.findByText(/^Opened in VS Code\. Copied: pult attach 3/);
+    expect(notice.getAttribute("role")).toBe("status");
+    await fireEvent.click(screen.getByRole("button", { name: /Fix the flaky login test/ }));
+    expect(screen.queryByText(/^Opened in VS Code/)).toBeNull();
   });
 
   it("keeps the selection by id when the list refreshes", async () => {

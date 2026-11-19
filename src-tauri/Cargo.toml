@@ -12,6 +12,8 @@ tauri-build = { version = "=2.7.4", features = [] }
 
 [dependencies]
 pult-core.workspace = true
+# Already in the tree (pult-core, tauri): for the JSON shape of command answers.
+serde.workspace = true
 tauri = { version = "=2.12.5", features = [] }
 tauri-plugin-notification = "=2.8.0"
 tauri-plugin-dialog = "=2.8.4"

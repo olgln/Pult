@@ -1,19 +1,23 @@
-<!-- Session header above the terminal: title, state in words (error text in its tooltip), working subagents, project and branch, tags, actions. It is a window drag region. -->
+<!-- Session header above the terminal: title, state in words (error text in its tooltip), working subagents, project and branch, tags, actions with a short notice beside them. It is a window drag region. -->
 <script lang="ts">
   import SessionTags from "../shared/SessionTags.svelte";
   import { sessionLampVariant } from "../../lib/sessions/model/lamp";
   import { shownBranch, stateLabel, type Session } from "../../lib/sessions/model/session";
   import { subagentsText } from "../../lib/sessions/model/subagents";
+  import type { EditorNotice } from "../../lib/sessions/open/editor.svelte";
   import { relativeTime } from "../../lib/ui/time";
 
   let {
     session,
     now,
+    notice = null,
     onopenineditor,
     onrename,
   }: {
     session: Session;
     now: number;
+    /** What the last action did, or why it failed; the owner shows only this session's. */
+    notice?: Pick<EditorNotice, "text" | "error"> | null;
     /** Actions stay disabled until a handler is given. */
     onopenineditor?: () => void;
     onrename?: () => void;
@@ -48,6 +52,14 @@
     </p>
   </div>
   <div class="actions">
+    {#if notice}
+      <span
+        class="notice ellipsis"
+        class:notice--error={notice.error}
+        role={notice.error ? "alert" : "status"}
+        title={notice.text}>{notice.text}</span
+      >
+    {/if}
     {@render action("Open in VS Code", onopenineditor)}
     {@render action("Rename", onrename)}
   </div>
@@ -66,7 +78,8 @@
   }
 
   .text {
-    min-width: 0;
+    flex: 0 1 auto;
+    min-width: 8em;
   }
 
   .title {
@@ -111,12 +124,26 @@
   }
 
   .actions {
-    flex: none;
+    flex: 0 1 auto;
+    min-width: 0;
     display: flex;
+    align-items: center;
     gap: var(--space-2);
   }
 
+  .notice {
+    min-width: 0;
+    max-width: 360px;
+    font-size: var(--text-sm);
+    color: var(--color-muted);
+  }
+
+  .notice--error {
+    color: var(--color-signal);
+  }
+
   .actions button {
+    flex: none;
     font-size: var(--text-sm);
     padding: 5px 10px;
     border-radius: var(--radius-button);

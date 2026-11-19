@@ -1,6 +1,14 @@
 //! Helpers for this crate's unit tests: a fake home with synthetic sessions, a context
 //! around it, [`run_in`] and [`run_with`], which run a command line and capture its
 //! output, and [`tree`], a snapshot of a folder to tell whether anything was written.
+//! [`FakeTmux`] records the attach and switch calls a test has no terminal for, and
+//! [`FakeStty`] stands in for `stty` behind the picker's terminal screen.
+
+mod fake_stty;
+mod fake_tmux;
+
+pub use fake_stty::FakeStty;
+pub use fake_tmux::{Call, FakeTmux};
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -8,7 +16,7 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use pult_core::testing::{FakeProcesses, TempDir, fixture, started_at};
+use pult_core::testing::{FakeProcesses, PrivateServer, TempDir, fixture, started_at};
 
 use crate::context::Context;
 use crate::run::run;
@@ -55,7 +63,9 @@ fn job_running() -> FakeProcesses {
     FakeProcesses::new([(4243, started_at("Thu Nov  2 07:05:09 2023"))])
 }
 
-/// A context around `home`, at [`NOW_MS`] in UTC, with no known program (`exe`).
+/// A context around `home`, at [`NOW_MS`] in UTC, with no known program (`exe`), no tmux,
+/// no current folder, no `claude` and no `stty` (the picker runs over plain streams),
+/// outside tmux.
 pub fn ctx(home: Option<&Path>) -> Context<FakeProcesses> {
     Context {
         home: home.map(Path::to_path_buf),
@@ -66,6 +76,18 @@ pub fn ctx(home: Option<&Path>) -> Context<FakeProcesses> {
         parent_pid: Some(PARENT_PID),
         tmux_pane: Some(PANE.to_string()),
         exe: None,
+        cwd: None,
+        inside_tmux: false,
+        claude: None,
+        stty: None,
+    }
+}
+
+/// [`ctx`] around `home` whose tmux is `fake` in front of the private `server`.
+pub fn tmux_ctx(home: &Path, server: &PrivateServer, fake: &FakeTmux) -> Context<FakeProcesses> {
+    Context {
+        tmux: Some(fake.tmux_on(server)),
+        ..ctx(Some(home))
     }
 }
 

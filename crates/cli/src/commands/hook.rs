@@ -1,22 +1,31 @@
 //! `pult hook`: the handler Claude Code runs for every hook event of every session, with
 //! the event's JSON on stdin. It updates the conversation's status record in
-//! `<home>/.pult/state` and nothing else: it prints nothing, starts no process and always
-//! exits 0, so it can never disturb a session.
+//! `<home>/.pult/state`. On a `SessionStart` whose conversation already runs in another
+//! live `claude` process it also prints one line, `{"systemMessage": "<warning>"}`, which
+//! Claude Code shows to the user (PLAN §5.4); for every other event it prints nothing. It
+//! runs nothing but `ps` lookups and always exits 0, so it can never disturb a session.
 
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use pult_core::hooks::second_copy;
 use pult_core::hooks::state::{Env, store};
 use pult_core::processes::ProcessTable;
+use pult_core::sessions::Paths;
 
 use crate::context::Context;
 
 /// A longer input is not a hook event Pult knows; it is ignored.
 pub const MAX_INPUT_BYTES: usize = 1024 * 1024;
 
-/// Records the event on `input`; whatever happens, silently and with exit code 0.
-pub fn run<P: ProcessTable>(ctx: &Context<P>, input: &mut dyn Read) -> ExitCode {
+/// Records the event on `input` and writes the second-copy warning, if any, to `out`;
+/// whatever happens, with exit code 0 and nothing else on `out`.
+pub fn run<P: ProcessTable>(
+    ctx: &Context<P>,
+    input: &mut dyn Read,
+    out: &mut dyn Write,
+) -> ExitCode {
     if let (Some(home), Some(event)) = (&ctx.home, read_event(input)) {
         let env = Env {
             now_ms: ctx.now_ms,
@@ -25,6 +34,11 @@ pub fn run<P: ProcessTable>(ctx: &Context<P>, input: &mut dyn Read) -> ExitCode 
         };
         // A failed write loses one status update; the next event writes the record again.
         let _ = store::record(&state_dir(home), &event, &env);
+        let registry = Paths::from_home(home).registry_dir;
+        if let Some(message) = second_copy::check(&registry, &event, ctx.parent_pid, &ctx.procs) {
+            // A closed stdout only loses the warning; the hook still succeeds.
+            let _ = writeln!(out, "{}", serde_json::json!({ "systemMessage": message }));
+        }
     }
     ExitCode::SUCCESS
 }

@@ -1,4 +1,4 @@
-<!-- Window shell: wires the session workspace (list, opener, "New session" dialog), the clock and the version into the sidebar, the main pane and the dialog. -->
+<!-- Window shell: wires the session workspace (list, opener, "Open in VS Code", "New session" dialog), the clock and the version into the sidebar, the main pane and the dialog. -->
 <script lang="ts">
   import { onMount } from "svelte";
   import NewSessionDialog from "./components/dialogs/NewSessionDialog.svelte";
@@ -19,7 +19,7 @@
   });
 
   const workspace = new Workspace();
-  const { list, opener } = workspace;
+  const { list, opener, editor } = workspace;
 
   // One subscription for the window's lifetime (the backend has no unsubscribe yet).
   onMount(() => list.start());
@@ -43,7 +43,9 @@
     listState={list.state}
     pane={opener.pane}
     pool={opener.pool}
+    editorNotice={editor.notice}
     onopen={() => opener.open()}
+    onopenineditor={() => workspace.openInEditor()}
     onended={(key) => opener.ended(key)}
   />
 </div>

@@ -10,8 +10,9 @@ closed, and the same session can be attached from any other terminal.
 **Status:** early development. Working so far: the window in its final design, a live
 session list, a real terminal for the selected session, opening, resuming and starting
 sessions with a guard against a second copy, statuses from Claude Code hooks (needs you,
-done, error, what a session is doing), notifications, and `pult list`. Not yet: the rest of
-the `pult` CLI, a packaged app.
+done, error, what a session is doing), notifications, a warning when a conversation is
+started a second time, "Open in VS Code", and the `pult` command (list, attach, new and a
+picker). Not yet: a packaged app.
 
 ## Principles
 
@@ -34,6 +35,8 @@ crates/core/        pult-core: all session logic, no Tauri and no UI. Dependenci
   src/log.rs        log lines with a local timestamp
   src/atomic.rs     writing a file through a temp file and a rename
   src/hooks/        Claude Code hooks
+    second_copy/    the warning on `SessionStart` when the conversation already runs in
+                    another live `claude` process (the hook's own one excluded)
     state/          the status record of a conversation: the hook's input, the short
                     "doing" detail, the reducer, the record files, what the user has seen
     settings/       adding and removing Pult's entries in Claude Code's settings file:
@@ -45,6 +48,7 @@ crates/core/        pult-core: all session logic, no Tauri and no UI. Dependenci
   src/processes/    Claude Code's registry of running processes
     registry/       reading the registry entries (only `<pid>.json` files are ever opened)
     liveness/       is a registered process really alive (pid and start time must match)
+    ancestry/       a process's parent chain, to tell the hook's own `claude` from others
   src/tmux/         tmux through argument vectors: session names, the client handle,
                     listing, creating owned sessions, the attach command
   src/sessions/     the session list
@@ -52,9 +56,13 @@ crates/core/        pult-core: all session logic, no Tauri and no UI. Dependenci
     resolve/        merging history, registry, tmux and hook records into rows: title,
                     project, describing process, hook status, last activity
     snapshot/       one call that reads every source and returns the list
+    pick/           the order of the CLI picker: this folder first, running before stopped
   src/launch/       the "never a second copy" rule: the pure decision what a click does
                     (attach, elsewhere, start, unknown), argument vectors, finding `claude`,
                     and the launcher that carries a start out behind a re-check
+    target.rs       the word after `pult attach`: a Pult session number or a session id
+    hint.rs         the `pult attach …` command that gets a session in another terminal
+    by_target.rs    opening what `pult attach` names (a number is only attached to)
   src/testing/      helpers shared by tests in every crate (`testing` feature): private tmux
                     server, temp folder, fake home, fake process table, stand-in program
 crates/core/tests/fixtures/  synthetic sample files shared by tests; statuses.json keeps the
@@ -63,11 +71,19 @@ crates/cli/         the `pult` command, a thin layer over pult-core
   src/main.rs       reads the environment, builds the context, exits with the code
   src/cli.rs        the commands and their argument parsing
   src/run.rs        dispatches a parsed command
-  src/commands/     one file per command (help, list, hook, hooks)
+  src/context.rs    what the commands get from the outside world (injected, faked in tests)
+  src/commands/     one file per command (help, list, hook, hooks, attach, new, pick)
+  src/connect.rs    attaching this terminal to an opened session, or switching the tmux
+                    client when already inside tmux
+  src/picker/       the picker: its items, key decoding, the pure state, one frame as ANSI
+                    text, the loop, and the screens (plain streams in tests, the real
+                    terminal driven by `stty`)
   src/output.rs     text formatting of a session row
 src-tauri/          the desktop app: window, plugins, and commands that call pult-core
   src/main.rs       window bootstrap and the exit handler
   src/app.rs        the shared state built from the environment
+  src/editor.rs     "Open in VS Code": the folder in VS Code, the attach command on the
+                    clipboard
   src/commands/     the IPC surface, thin: app, sessions, terminal
   src/sessions/     the live list for the window: the feed (sends only when the list
                     changed), opening through the launcher, and the file watcher
@@ -83,14 +99,16 @@ ui/src/lib/         UI logic and types, unit-tested; dependencies point one way:
   backend/          thin wrappers over Rust commands and Tauri plugins (types only from
                     lib): app (version), sessions (`watch_sessions`, `session_open`,
                     `session_new`, `session_seen`), terminal (PTY open/write/resize/close,
-                    open a link), folder (the system picker), notify (system notifications)
+                    open a link), folder (the system picker), notify (system notifications),
+                    editor (Open in VS Code)
   sessions/         the session domain; workspace.svelte.ts wires the list, the opener, the
                     "New session" dialog, seen turns and notifications together
     model/          the Session type, status, run state, tags and place notes, lamps,
                     the subagent counter text
     list/           the live list state, selection, grouping, search, the history limit,
                     which finished turn to mark as seen, who newly waits for the user
-    open/           opening the selected session, the pane state and its note
+    open/           opening the selected session, the pane state and its note, Open in
+                    VS Code and its notice
     new/            starting a session: folders, launch options split into arguments,
                     warnings, the dialog's form state
   terminal/         xterm.js side: dependencies, mounting and teardown, options and theme
@@ -127,9 +145,15 @@ Without hooks Pult knows only "working" and "idle". The exact statuses come from
 Code hooks: a small handler, `pult hook`, is registered for twelve hook events and keeps
 one short record per conversation in `~/.pult/state/`. It stores the event, the status, the
 tool name and a short detail (the start of a command, a file path) — never prompts,
-messages, file contents or tool results. It prints nothing, starts no process, uses no
-network and always exits 0; every entry except `SessionStart` runs asynchronously, so it
-cannot slow a session down.
+messages, file contents or tool results. It uses no network and always exits 0; every
+entry except `SessionStart` runs asynchronously, so it cannot slow a session down.
+
+On `SessionStart` the handler also checks Claude Code's registry for another live `claude`
+process (pid and start time must match) that already runs the same conversation, leaving
+out the `claude` that fired the hook. If there is one, it prints a single warning, which
+Claude Code shows in the new copy: where the conversation already runs and how to get
+there (`pult attach 3`, or `tmux attach -t <name>` for a tmux session Pult does not own).
+Otherwise it prints nothing. The only programs it runs are `ps` lookups for that check.
 
 ```
 pult hooks status            are the hooks installed
@@ -141,6 +165,50 @@ pult hooks uninstall [--yes] the same for removing them
 
 Existing hooks and every other setting are left as they are; Pult's entries are recognised
 by their command string.
+
+## Command line
+
+```
+pult                          the picker (the same as `pult pick`)
+pult pick                     choose a session, or a new one in this folder, and open it here
+pult list [--json]            print every session: status, place, project, title, last
+                              activity; or the list as JSON
+pult attach <n|id>            open a session here: a Pult session number (3 for pult-3), a
+                              session id or an id prefix
+pult new [-- <claude flags>]  start a new conversation in this folder; the flags go to claude
+pult hook                     the handler Claude Code's hooks run; not for manual use
+pult hooks status|install|uninstall [--yes]   see Hooks
+```
+
+Opening goes through the same launcher as the app: a running session is attached to, a
+stopped one is resumed in a new tmux session, and a session that runs in a plain terminal
+is never started a second time. Outside tmux `pult` attaches this terminal to the session;
+inside tmux it switches the current client to it instead of nesting tmux.
+
+The picker shows "New session here" first, then the sessions of the current folder, then
+the rest. Keys: the arrows (or Ctrl-P / Ctrl-N), PgUp / PgDn and Home / End move; typing
+filters; Backspace erases; Enter opens; Esc clears the filter, then quits; Ctrl-C quits.
+It needs a terminal: when standard input is not one, it says so and starts nothing (use
+`pult list` and `pult attach` there).
+
+### tmux popup
+
+To open the picker in a tmux popup, a user may add a line like this to their own tmux
+configuration:
+
+```
+bind-key <key> display-popup -E "<path to pult> pick"
+```
+
+Pult never edits the tmux configuration and never binds keys by itself.
+
+## Open in VS Code
+
+The pane header's "Open in VS Code" opens the session's project folder in Visual Studio
+Code and copies the command that gets the same session in another terminal
+(`pult attach 3`, or `pult attach <session id>`) to the clipboard, to be pasted into the
+VS Code terminal. Sessions that run in a plain terminal or as background jobs get the
+folder only.
 
 ## Terminal
 

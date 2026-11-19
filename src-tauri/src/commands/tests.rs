@@ -23,6 +23,7 @@ use crate::terminal::{Attach, Terminals};
 use crate::test_support::TempHome;
 
 mod app;
+mod editor;
 mod ipc;
 mod sessions;
 mod setup;

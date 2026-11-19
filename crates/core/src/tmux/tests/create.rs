@@ -1,4 +1,4 @@
-//! Creating owned sessions, their resume tags and the attach argv.
+//! Creating owned sessions, their resume tags and the attach and switch argvs.
 
 use std::ffi::OsStr;
 use std::path::Path;
@@ -11,6 +11,19 @@ fn attach_argv_is_exact_and_utf8() {
     assert_eq!(
         t.attach_argv(&name("pult-dev")),
         ["tmux", "-L", "s", "-u", "attach-session", "-t", "=pult-dev"]
+    );
+}
+
+#[test]
+fn switch_argv_is_exact() {
+    let t = Tmux::new("tmux").with_socket("s").unwrap();
+    assert_eq!(
+        t.switch_argv(&name("pult-3")),
+        ["tmux", "-L", "s", "switch-client", "-t", "=pult-3"]
+    );
+    assert_eq!(
+        Tmux::new("tmux").switch_argv(&name("pult-3")),
+        ["tmux", "switch-client", "-t", "=pult-3"]
     );
 }
 

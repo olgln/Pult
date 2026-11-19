@@ -23,6 +23,16 @@ pub enum Command {
     Hook,
     /// Show or change Pult's hooks in Claude Code's settings (`pult hooks ...`).
     Hooks(Hooks),
+    /// Connect to a Pult session number or a session id (`pult attach <target>`).
+    Attach {
+        target: String,
+    },
+    /// Start a new conversation here, passing `extra` to `claude` (`pult new -- ...`).
+    New {
+        extra: Vec<String>,
+    },
+    /// Choose a session, or a new one here, from a list (`pult pick`, or `pult` alone).
+    Pick,
 }
 
 /// What `pult hooks` is asked to do.
@@ -58,13 +68,30 @@ impl fmt::Display for ArgError {
 /// Parses the arguments that follow the program name.
 pub fn parse_args(args: &[String]) -> Result<Command, ArgError> {
     match args {
-        [] => Ok(Command::Help),
+        // `pult` alone opens the picker (PLAN §5.5).
+        [] => Ok(Command::Pick),
         [first, rest @ ..] if first == "list" => Ok(Command::List {
             json: optional_flag(rest, "--json")?,
         }),
         // Claude Code may pass anything after `hook`; the handler never complains.
         [first, ..] if first == "hook" => Ok(Command::Hook),
         [first, rest @ ..] if first == "hooks" => parse_hooks(rest).map(Command::Hooks),
+        [first, rest @ ..] if first == "attach" => match rest {
+            [] => Err(ArgError::Missing(ATTACH_TARGET)),
+            [target] => Ok(Command::Attach {
+                target: target.clone(),
+            }),
+            _ => Err(ArgError::TooMany),
+        },
+        [first, rest @ ..] if first == "new" => match rest {
+            [] => Ok(Command::New { extra: Vec::new() }),
+            // Everything after `--` is claude's, untouched.
+            [dashes, extra @ ..] if dashes == "--" => Ok(Command::New {
+                extra: extra.to_vec(),
+            }),
+            [other, ..] => Err(ArgError::Unknown(other.clone())),
+        },
+        [first, rest @ ..] if first == "pick" => no_more(rest).map(|()| Command::Pick),
         [arg] => match arg.as_str() {
             "-h" | "--help" | "help" => Ok(Command::Help),
             "-V" | "--version" | "version" => Ok(Command::Version),
@@ -90,6 +117,8 @@ fn parse_hooks(args: &[String]) -> Result<Hooks, ArgError> {
 }
 
 const HOOKS_SUBCOMMANDS: &str = "sub-command: status, install or uninstall";
+
+const ATTACH_TARGET: &str = "session: a Pult session number or a session id";
 
 /// Whether `rest` is the flag `name` alone (`true`) or nothing (`false`).
 fn optional_flag(rest: &[String], name: &str) -> Result<bool, ArgError> {

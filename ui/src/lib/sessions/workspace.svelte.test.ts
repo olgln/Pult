@@ -1,8 +1,9 @@
-// Tests for the window's sessions: automatic and explicit opens, starting a new session and selecting its row once listed, seen turns, notifications.
+// Tests for the window's sessions: automatic and explicit opens, "Open in VS Code" for the selection, starting a new session and selecting its row once listed, seen turns, notifications.
 import { flushSync } from "svelte";
 import { describe, expect, it, vi } from "vitest";
 import type { Opened } from "../backend/sessions";
 import { SessionList } from "./list/list.svelte";
+import { EditorOpener, type OpenInEditor } from "./open/editor.svelte";
 import { SessionOpener } from "./open/opener.svelte";
 import { Workspace, type MarkSeen, type NewSession } from "./workspace.svelte";
 import type { Notify } from "../backend/notify";
@@ -20,6 +21,7 @@ function setup() {
   );
   const markSeen = vi.fn<MarkSeen>(() => Promise.resolve());
   const notify = vi.fn<Notify>(() => Promise.resolve());
+  const openInEditor = vi.fn<OpenInEditor>(() => Promise.resolve({ copied: null }));
   let workspace: Workspace;
   const stop = $effect.root(() => {
     workspace = new Workspace(
@@ -28,11 +30,12 @@ function setup() {
       create,
       markSeen,
       notify,
+      new EditorOpener(openInEditor),
     );
   });
   flushSync(); // the effects, the focus listeners among them, are set up
   workspace!.list.start();
-  return { backend, open, create, markSeen, notify, workspace: workspace!, stop };
+  return { backend, open, create, markSeen, notify, openInEditor, workspace: workspace!, stop };
 }
 
 const focus = (event: "focus" | "blur") => {
@@ -85,6 +88,22 @@ describe("Workspace", () => {
     workspace.creating = true;
     expect(await workspace.start("/work/acme-api", [])).toBe("claude was not found.");
     expect(workspace.creating).toBe(true);
+    stop();
+  });
+
+  it("opens the selected session in VS Code and drops its notice once another is selected", async () => {
+    const { backend, openInEditor, workspace, stop } = setup();
+    workspace.openInEditor();
+    expect(openInEditor).not.toHaveBeenCalled();
+    backend.push([makeSession({ id: "a", status: "needs_you" }), makeSession({ id: "b" })]);
+    flushSync();
+    workspace.openInEditor();
+    await settle();
+    expect(openInEditor).toHaveBeenCalledExactlyOnceWith("a");
+    expect(workspace.editor.notice).toEqual({ id: "a", text: "Opened in VS Code.", error: false });
+    workspace.choose("b");
+    flushSync();
+    expect(workspace.editor.notice).toBeNull();
     stop();
   });
 

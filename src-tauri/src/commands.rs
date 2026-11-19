@@ -6,6 +6,8 @@
 //!   commands answer with `pult_core::launch::Opened` as JSON, tagged by `result` (`attach`,
 //!   `elsewhere`, `unknown`); `Err` only for internal failures. `session_seen` answers
 //!   nothing, or `Err` when the seen file cannot be written.
+//! - `editor`: `open_in_editor`, the session's folder in VS Code; answers
+//!   `{"copied": "pult attach …"}` or `{"copied": null}`, `Err` with a message for the user.
 //! - `terminal`: `terminal_open`, `terminal_write`, `terminal_resize`, `terminal_close`,
 //!   `open_link`. Output travels as raw bytes over a channel (see `terminal::channel_sink`).
 //!
@@ -13,6 +15,7 @@
 //! breaks the window.
 
 mod app;
+mod editor;
 mod sessions;
 mod terminal;
 
@@ -29,6 +32,7 @@ pub fn handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + 
         terminal::terminal_resize,
         terminal::terminal_close,
         terminal::open_link,
+        editor::open_in_editor,
         sessions::watch_sessions,
     ]
 }

@@ -10,22 +10,31 @@
 //! ([`Launcher`], the steps in order), `guard` (the startup window, before the registry knows
 //! a new process), `create` (the new owned tmux session) and `opened` (the answer, [`Opened`]).
 //! `locate` finds the `claude` program.
+//!
+//! `pult attach <target>`: `target` reads the word ([`AttachTarget`]) and resolves an id
+//! prefix, `hint` builds the command for a row ([`attach_hint`]) and `by_target` opens it
+//! ([`Launcher::open_target`]).
 
 mod argv;
+mod by_target;
 mod create;
 mod decision;
 mod guard;
+mod hint;
 mod id;
 mod launcher;
 mod locate;
 mod opened;
+mod target;
 
 pub use argv::{new_session_argv, start_argv};
 pub use decision::{ElsewhereReason, OpenAction, open_action, recheck};
+pub use hint::attach_hint;
 pub use id::{MAX_ID_LEN, is_valid_id};
 pub use launcher::Launcher;
 pub use locate::{DEFAULT_PROGRAM, claude_candidates, locate_claude};
 pub use opened::{CLAUDE_NOT_FOUND, Opened};
+pub use target::{AttachTarget, MIN_PREFIX_LEN, TargetError, resolve_conversation};
 
 #[cfg(test)]
 mod tests;

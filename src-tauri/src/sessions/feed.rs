@@ -9,6 +9,8 @@
 //! [`SessionFeed::open`] runs an open request with the same [`Snapshotter`] under the same
 //! lock, so there is one index, and two open requests never run their checks at once.
 //!
+//! [`SessionFeed::session`] finds one row in a fresh list (for "Open in VS Code").
+//!
 //! [`SessionFeed::mark_seen`] notes that the user looked at a finished turn and, as the seen
 //! file is not watched, sends the changed list itself; [`SessionFeed::cleanup`] removes old
 //! hook records. Both run under the same lock, so the seen file has one writer at a time.
@@ -135,6 +137,13 @@ impl SessionFeed {
             pult_core::log::log(format!("sessions: {removed} old hook record(s) removed"));
         }
         removed
+    }
+
+    /// Row `id` of a fresh list (taken under the lock, not sent), or `None` when the list
+    /// has no such session.
+    pub fn session(&self, id: &str) -> Option<Session> {
+        let list = self.lock().snapshot(&self.paths);
+        list.into_iter().find(|session| session.id == id)
     }
 
     /// Opens conversation `id` with `launcher` (see `pult_core::launch`), checking it

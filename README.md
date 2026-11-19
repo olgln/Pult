@@ -68,7 +68,8 @@ crates/core/        pult-core: all session logic, no Tauri and no UI. Dependenci
                     reading, id and title checks, saving
     resolve/        merging history, registry, tmux, hook records, jobs and labels into
                     rows: title, project, describing process, hook status, last activity,
-                    archived, job; spare background workers get no row
+                    archived, job; spare background workers and bare continuations
+                    get no row
     snapshot/       one call that reads every source and returns the list; edit.rs holds
                     what the user changes from the list (seen, rename, archive)
     pick/           the order of the CLI picker: this folder first, running before stopped
@@ -177,7 +178,8 @@ tool name and a short detail (the start of a command, a file path) — never pro
 messages, file contents or tool results. It uses no network and always exits 0; every
 entry except `SessionStart` runs asynchronously, so it cannot slow a session down.
 A session whose turn has ended stays "working" while a subagent it started still runs;
-it shows "done" once the last one stops.
+it shows "done" once the last one stops. Subagents that moved on with a conversation
+continued in a background session no longer count for the old one.
 
 On `SessionStart` the handler also checks Claude Code's registry for another live `claude`
 process (pid and start time must match) that already runs the same conversation, leaving
@@ -258,7 +260,8 @@ Pult never edits the tmux configuration and never binds keys by itself.
   remembered across restarts; while searching every folder is open. The selected session
   stays shown either way; the search finds every match, history included. Claude Code's spare background workers
   (kept warm for the next background job, with no job state and no history yet) are not
-  listed; one shows up once a background job takes it.
+  listed; one shows up once a background job takes it. Nor is a background session a
+  conversation was continued in, until it has a conversation of its own.
 - Sessions with the same title in one project get a second line (the generated title or the
   first prompt) that tells them apart.
 - Archive / Unarchive: the button on a row (shown on hover or keyboard focus) or in the

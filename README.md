@@ -31,11 +31,13 @@ Tauri 2, Rust, Svelte 5, xterm.js, tmux.
 
 ```
 crates/core/        pult-core: all session logic, no Tauri and no UI. Dependencies point one
-                    way: launch -> sessions -> hooks, history, processes, tmux -> time, log
+                    way: launch -> sessions -> hooks, history, processes, jobs, tmux -> time,
+                    log
   src/time.rs       the clock in milliseconds, calendar arithmetic, and the one place that
                     parses dates and times
   src/log.rs        log lines with a local timestamp; the local time zone's offset
-  src/atomic.rs     writing a file through a temp file and a rename
+  src/atomic.rs     writing a file through a temp file and a rename; reading another
+                    program's small file
   src/safe_id.rs    conversation ids safe as a file name or a key
   src/text.rs       collapsing whitespace and cutting text to a length in characters
   src/hooks/        Claude Code hooks
@@ -54,6 +56,9 @@ crates/core/        pult-core: all session logic, no Tauri and no UI. Dependenci
     registry/       reading the registry entries (only `<pid>.json` files are ever opened)
     liveness/       is a registered process really alive (pid and start time must match)
     ancestry/       a process's parent chain, to tell the hook's own `claude` from others
+  src/jobs.rs       Claude Code's registry of background jobs: each job folder's
+                    `state.json` (nothing else is opened), its state and one-line summary,
+                    one job per conversation
   src/tmux/         tmux through argument vectors: session names, the client handle,
                     listing, creating owned sessions, the attach command
   src/prefs.rs      Pult's own preferences (`prefs.json`): lenient reading, limits, saving
@@ -61,8 +66,9 @@ crates/core/        pult-core: all session logic, no Tauri and no UI. Dependenci
     model/          Session, Status, Place and the other values sent to the UI
     labels.rs       titles given in Pult and the archive (`sessions.json`): lenient
                     reading, id and title checks, saving
-    resolve/        merging history, registry, tmux, hook records and labels into rows:
-                    title, project, describing process, hook status, last activity, archived
+    resolve/        merging history, registry, tmux, hook records, jobs and labels into
+                    rows: title, project, describing process, hook status, last activity,
+                    archived, job
     snapshot/       one call that reads every source and returns the list; edit.rs holds
                     what the user changes from the list (seen, rename, archive)
     pick/           the order of the CLI picker: this folder first, running before stopped
@@ -116,7 +122,8 @@ ui/src/lib/         UI logic and types, unit-tested; dependencies point one way:
                     dialogs, the shortcuts, seen turns and notifications together
     model/          the Session type, status, run state, tags and place notes, lamps,
                     the subagent counter text
-    list/           the live list state, selection, grouping, search, the history limit,
+    list/           the live list state, selection, grouping, search, current vs history,
+                    the history limit, which titles need a second line,
                     which finished turn to mark as seen, who newly waits for the user;
                     visible.ts (archive, search, grouping and limit applied: the order
                     ⌘1 … ⌘9 follow) and view.svelte.ts (the sidebar's reactive view)
@@ -232,11 +239,18 @@ Pult never edits the tmux configuration and never binds keys by itself.
 - Rename: the header's "Rename" button, or a double click on the title. The name is Pult's
   own, kept in `~/.pult/sessions.json`; Claude Code's files are never written, so `/resume`
   inside Claude Code still shows Claude Code's title. An empty name brings that title back.
-- Archive / Unarchive: the header button, for stopped sessions only. Archived sessions are
-  hidden behind the "Archived (N)" toggle at the bottom of the list; one that runs again is
-  listed again. The `pult` picker leaves archived sessions out.
+- Current sessions and history: the list shows what is current — every running session and
+  every conversation that has a Claude Code background job, with the job's one-line result
+  ("Done · …", "Needs input · …") under the title. Older conversations are behind the
+  "History (N)" toggle at the bottom of the list; the search finds them either way.
+- Sessions with the same title in one project get a second line (the generated title or the
+  first prompt) that tells them apart.
+- Archive / Unarchive: the button on a row (shown on hover or keyboard focus) or in the
+  header, for stopped sessions only. Archived sessions are hidden behind the "Archived (N)"
+  toggle at the bottom of the list; one that runs again is listed again. The `pult` picker
+  leaves archived sessions out.
 - Settings: Option as Meta, the terminal renderer (WebGL or DOM), notifications, and how
-  many stopped sessions each project shows. They are kept in `~/.pult/prefs.json`.
+  many history sessions each project shows. They are kept in `~/.pult/prefs.json`.
 
 ## Open in VS Code
 

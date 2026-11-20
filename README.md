@@ -40,6 +40,8 @@ crates/core/        pult-core: all session logic, no Tauri and no UI. Dependenci
                     program's small file
   src/safe_id.rs    conversation ids safe as a file name or a key
   src/text.rs       collapsing whitespace and cutting text to a length in characters
+  src/login_env/    for an app started by launchd: `PATH` and `LANG` read from the login
+                    shell (fixed script, time limit) and what to set from them
   src/hooks/        Claude Code hooks
     event.rs        the hook event names Pult knows (`HookEvent`); others are ignored
     second_copy/    the warning on `SessionStart` when the conversation already runs in
@@ -158,7 +160,8 @@ ui/src/styles/      global CSS: tokens.css (all design tokens), fonts.css, base.
 ui/src/testing/     helpers shared by UI tests (synthetic sessions, fake session watch, fake
                     xterm.js and terminal backend)
 ui/public/fonts/    bundled Onest and JetBrains Mono (OFL), with sources and checksums
-scripts/            check.sh (all checks) and coverage.sh (Rust coverage)
+scripts/            check.sh (all checks), coverage.sh (Rust coverage) and bundle.sh (build and
+                    install the app)
 ```
 
 Rule: session logic (what sessions exist, their status, whether one may be started) lives
@@ -333,7 +336,22 @@ cargo build -p pult-app    # build the app binary
 scripts/check.sh           # format, clippy, Rust tests, svelte-check, UI tests with coverage
                            # (the tmux tests need tmux and use private servers only)
 scripts/coverage.sh        # Rust line coverage with a minimum threshold
+scripts/bundle.sh          # build Pult.app and install it into /Applications
 ```
+
+### Build the app
+
+`scripts/bundle.sh` builds `target/release/bundle/macos/Pult.app`, checks its signature and
+replaces `/Applications/Pult.app`; `--no-install` stops after the check. It refuses to install
+while Pult is running, so quit Pult first.
+
+- The app is ad-hoc signed (as `app.pult.desktop`), not signed or notarized by Apple. If macOS
+  refuses to open it the first time, right-click it in Finder and choose Open.
+- Started from Finder or the Dock, such apps get a minimal `PATH` and no `LANG`. Pult then
+  asks your login shell for both (once, with a 3 s limit; a UTF-8 `LANG` is used if it has
+  none), so a tmux server it starts and every `claude` in it see your usual tools. tmux and
+  `claude` are also looked for in the usual install folders.
+- There is no updater: to update, pull and run `scripts/bundle.sh` again.
 
 ## Licence
 

@@ -3,10 +3,11 @@
 
 use std::path::PathBuf;
 
+use pult_core::login_env::FALLBACK_LANG;
 use pult_core::testing::{PrivateServer, session_name};
 use pult_core::tmux::{Tmux, TmuxError};
 
-use super::super::attach::{Attach, FALLBACK_LANG, client_env};
+use super::super::attach::{Attach, client_env};
 
 #[test]
 fn client_env_keeps_a_utf8_lang_and_fixes_others() {

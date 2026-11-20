@@ -7,14 +7,13 @@
 use std::ffi::OsStr;
 use std::path::PathBuf;
 
+use pult_core::login_env::{FALLBACK_LANG, is_utf8};
 use pult_core::tmux::{NESTING_VARS, SessionName, Tmux};
 
 use super::pty::Spawn;
 
 /// `TERM` of the attach client: xterm.js speaks xterm.
 pub const TERM: &str = "xterm-256color";
-/// Used for `LANG` when the app has no UTF-8 locale (an app started from Finder has none).
-pub const FALLBACK_LANG: &str = "en_US.UTF-8";
 
 /// The tmux server and the folder attach clients start in; held in Tauri state.
 #[derive(Debug, Clone)]
@@ -54,11 +53,7 @@ impl Attach {
 
 /// Environment of the attach client: the terminal type, true colour, and a UTF-8 `LANG`.
 pub fn client_env(lang: Option<&str>) -> Vec<(String, String)> {
-    let utf8 = |l: &&str| {
-        let l = l.to_ascii_lowercase();
-        l.contains("utf-8") || l.contains("utf8")
-    };
-    let lang = lang.filter(utf8).unwrap_or(FALLBACK_LANG);
+    let lang = lang.filter(|l| is_utf8(l)).unwrap_or(FALLBACK_LANG);
     vec![
         ("TERM".into(), TERM.into()),
         ("COLORTERM".into(), "truecolor".into()),

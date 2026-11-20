@@ -149,15 +149,15 @@ fn retain_drops_gone_conversations() {
     labels.rename(ID, "One");
     labels.rename(OTHER, "Two");
     labels.set_archived(OTHER, true);
-    assert!(!labels.retain(|_| true));
-    assert!(labels.retain(|id| id == ID));
+    assert_eq!(labels.retain(|_| true), 0);
+    assert_eq!(labels.retain(|id| id == ID), 2);
     assert_eq!(labels.title(ID), Some("One"));
     assert_eq!(labels.title(OTHER), None);
     assert!(!labels.is_archived(OTHER));
 
     let mut archived_only = Labels::default();
     archived_only.set_archived(ID, true);
-    assert!(archived_only.retain(|_| false));
+    assert_eq!(archived_only.retain(|_| false), 1);
     assert_eq!(archived_only, Labels::default());
 }
 

@@ -54,7 +54,9 @@ pub struct RefreshStats {
     pub reread: usize,
     /// In the cache but no longer on disk: dropped.
     pub removed: usize,
-    /// Could not be opened or read: left out of the index this time.
+    /// Could not be opened or read: left out of the index this time. A project folder that
+    /// cannot be listed, or an entry of the projects folder that cannot be inspected, counts
+    /// as one.
     pub skipped: usize,
 }
 
@@ -75,14 +77,17 @@ impl Index {
 
     /// Rescans `projects_dir`, reading only what changed since the last scan. A missing
     /// folder gives an empty index; files and project folders that cannot be read are left
-    /// out. Fails only when `projects_dir` exists but cannot be listed, and then the index
+    /// out and counted as skipped. Fails only when `projects_dir` exists but cannot be listed, and then the index
     /// stays as it was.
     pub fn refresh(&mut self, projects_dir: &Path) -> io::Result<RefreshStats> {
-        let files = match scan::list_sessions(projects_dir) {
-            Err(err) if err.kind() == io::ErrorKind::NotFound => Vec::new(),
+        let (files, unreadable) = match scan::list_sessions(projects_dir) {
+            Err(err) if err.kind() == io::ErrorKind::NotFound => (Vec::new(), 0),
             other => other?,
         };
-        let mut stats = RefreshStats::default();
+        let mut stats = RefreshStats {
+            skipped: unreadable,
+            ..RefreshStats::default()
+        };
         let mut cached: HashMap<PathBuf, IndexedSession> = self
             .sessions
             .drain(..)

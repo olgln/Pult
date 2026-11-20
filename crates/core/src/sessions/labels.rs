@@ -94,12 +94,13 @@ impl Labels {
     }
 
     /// Keeps only the conversations for which `keep` says yes, in both the titles and the
-    /// archive. Returns whether any entry was dropped.
-    pub fn retain(&mut self, keep: impl Fn(&str) -> bool) -> bool {
+    /// archive. Returns how many entries were dropped (a title and an archive mark of the
+    /// same conversation count as two).
+    pub fn retain(&mut self, keep: impl Fn(&str) -> bool) -> usize {
         let before = self.titles.len() + self.archived.len();
         self.titles.retain(|id, _| keep(id));
         self.archived.retain(|id| keep(id));
-        self.titles.len() + self.archived.len() != before
+        before - (self.titles.len() + self.archived.len())
     }
 }
 

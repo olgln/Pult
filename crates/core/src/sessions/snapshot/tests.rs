@@ -11,6 +11,7 @@ use std::time::SystemTime;
 
 mod hooks;
 mod labels;
+mod prune;
 
 const BASIC: &str = include_str!("../../../tests/fixtures/transcripts/basic.jsonl");
 const RENAMED: &str = include_str!("../../../tests/fixtures/transcripts/renamed.jsonl");

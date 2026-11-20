@@ -16,8 +16,9 @@
 //! [`SessionFeed::mark_seen`] notes that the user looked at a finished turn and, as the seen
 //! file is not watched, sends the changed list itself; [`SessionFeed::rename`] and
 //! [`SessionFeed::set_archived`] do the same for Pult's own labels file.
-//! [`SessionFeed::cleanup`] removes old hook records. All of them run under the same lock,
-//! so the seen and labels files have one writer at a time.
+//! [`SessionFeed::cleanup`] removes old hook records and the labels of gone conversations.
+//! All of them run under the same lock, so the seen and labels files have one writer at a
+//! time.
 
 use std::io;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -155,7 +156,9 @@ impl SessionFeed {
         Ok(())
     }
 
-    /// Removes old hook records (see `Snapshotter::cleanup`); logs and returns how many.
+    /// Removes old hook records and, once a snapshot has refreshed the index, the labels of
+    /// gone conversations (see `Snapshotter::cleanup`, which logs those); logs and returns
+    /// how many records were removed.
     pub fn cleanup(&self) -> usize {
         let removed = self.lock().snapshotter(&self.paths).cleanup(now_ms());
         if removed > 0 {

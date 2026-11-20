@@ -1,8 +1,9 @@
 //! The feed on a temp home: a first list at once, later lists only when they changed, one
-//! subscriber at a time; a seen turn sends its list at once; old hook records are removed.
+//! subscriber at a time; a seen turn sends its list at once; old hook records are removed,
+//! and so are the labels of gone conversations once a snapshot has refreshed the index.
 
 use pult_core::hooks::state::HookStatus;
-use pult_core::sessions::{Paths, Session, SessionLiveness, Status};
+use pult_core::sessions::{Labels, Paths, Session, SessionLiveness, Status};
 use pult_core::testing::hook_record;
 use pult_core::time::now_ms;
 
@@ -143,6 +144,31 @@ fn cleanup_removes_old_hook_records_only() {
     assert!(!home.hook_file(old).exists());
     assert!(home.hook_file(fresh).exists());
     assert_eq!(feed.cleanup(), 0);
+}
+
+#[test]
+fn cleanup_drops_labels_of_gone_conversations_after_a_snapshot() {
+    let home = TempHome::with_fixtures();
+    let feed = feed(&home);
+    let (kept, gone) = (
+        "00000000-0000-4000-8000-0000000000e3",
+        "00000000-0000-4000-8000-0000000000e4",
+    );
+    home.add_history(kept, &home.path().join("project"));
+    let file = home.paths().labels_file;
+    let mut labels = Labels::default();
+    labels.rename(kept, "Kept");
+    labels.set_archived(gone, true);
+    labels.save(&file).unwrap();
+
+    feed.cleanup();
+    assert!(Labels::load(&file).is_archived(gone), "no snapshot yet");
+
+    assert!(feed.session(kept).is_some());
+    feed.cleanup();
+    let after = Labels::load(&file);
+    assert!(!after.is_archived(gone));
+    assert_eq!(after.title(kept), Some("Kept"));
 }
 
 #[test]

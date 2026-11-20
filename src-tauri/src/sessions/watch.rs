@@ -13,8 +13,9 @@
 //! tick's refresh shows what was written before it was watched. Between wakes the thread is
 //! blocked on a channel: no polling, no CPU.
 //!
-//! Housekeeping (old hook records, see [`SessionFeed::cleanup`]) runs on the same thread:
-//! once at the start and then on the first tick after each [`CLEANUP_EVERY`].
+//! Housekeeping (old hook records, labels of gone conversations, see
+//! [`SessionFeed::cleanup`]) runs on the same thread: once at the start and then on the
+//! first tick after each [`CLEANUP_EVERY`].
 //!
 //! Nothing here fails the app: a folder that does not exist yet or a watcher error is
 //! logged and retried on the next tick.

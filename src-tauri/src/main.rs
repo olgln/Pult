@@ -19,6 +19,14 @@ mod test_support;
 use tauri::Manager;
 
 fn main() {
+    // An app started from Finder or the Dock gets launchd's minimal PATH and no LANG; take
+    // them from the login shell so the tmux server and every `claude` in it get them too.
+    if pult_core::login_env::launched_by_launchd(std::os::unix::process::parent_id()) {
+        for (name, value) in pult_core::login_env::recover(|name| std::env::var(name).ok()) {
+            // SAFETY: no other thread exists yet, so nothing reads the environment meanwhile.
+            unsafe { std::env::set_var(name, value) };
+        }
+    }
     let path_var = std::env::var_os("PATH");
     let home = std::env::home_dir().unwrap_or_else(|| "/".into());
     let state = app::AppState::new(path_var.as_deref(), home);

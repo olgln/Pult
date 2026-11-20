@@ -19,10 +19,12 @@
 //! - [`time`]: the clock in milliseconds, calendar arithmetic and the two time formats Pult
 //!   reads.
 //! - [`log`]: log lines that start with a local timestamp.
+//! - [`login_env`]: `PATH` and `LANG` from the user's login shell, for an app started by
+//!   launchd.
 //! - [`testing`]: helpers for tests only (the `testing` feature), never in a build.
 //!
 //! Dependencies point one way: `launch` → `sessions` → `hooks` / `history` / `processes` / `jobs` / `tmux` →
-//! `atomic` / `safe_id` / `text` / `time` / `log`. An area may use any area below it, never one above; `testing`
+//! `atomic` / `safe_id` / `text` / `time` / `log` / `login_env`. An area may use any area below it, never one above; `testing`
 //! may use all.
 
 mod atomic;
@@ -31,6 +33,7 @@ pub mod hooks;
 pub mod jobs;
 pub mod launch;
 pub mod log;
+pub mod login_env;
 pub mod prefs;
 pub mod processes;
 mod safe_id;

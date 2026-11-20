@@ -44,27 +44,38 @@ impl Outcome {
     }
 }
 
-/// Every `<project>/<id>.jsonl` regular file under `projects_dir`. Project folders that
-/// cannot be listed and entries that cannot be inspected are skipped.
-pub(super) fn list_sessions(projects_dir: &Path) -> io::Result<Vec<Found>> {
-    Ok(fs::read_dir(projects_dir)?
-        .flatten()
-        .filter_map(|project| list_project(&project))
-        .flat_map(|(name, entries)| {
-            entries
-                .flatten()
-                .filter_map(move |entry| session_file(&name, &entry))
-        })
-        .collect())
+/// Every `<project>/<id>.jsonl` regular file under `projects_dir`, and how many entries of
+/// `projects_dir` could not be inspected or were project folders that could not be listed.
+/// Anything else that is not a project folder is ignored, as are entries of a project
+/// folder that cannot be inspected.
+pub(super) fn list_sessions(projects_dir: &Path) -> io::Result<(Vec<Found>, usize)> {
+    let mut found = Vec::new();
+    let mut unreadable = 0;
+    for project in fs::read_dir(projects_dir)? {
+        match list_project(project) {
+            Ok(Some((name, entries))) => found.extend(
+                entries
+                    .flatten()
+                    .filter_map(|entry| session_file(&name, &entry)),
+            ),
+            Ok(None) => {}
+            Err(_) => unreadable += 1,
+        }
+    }
+    Ok((found, unreadable))
 }
 
-/// The name and entries of a project folder; `None` for anything else.
-fn list_project(project: &DirEntry) -> Option<(String, fs::ReadDir)> {
-    if !project.file_type().ok()?.is_dir() {
-        return None;
+/// The name and entries of a project folder; `Ok(None)` for anything that is not a folder
+/// or whose name is not UTF-8, `Err` for an entry that cannot be inspected or a folder that
+/// cannot be listed.
+fn list_project(project: io::Result<DirEntry>) -> io::Result<Option<(String, fs::ReadDir)>> {
+    let project = project?;
+    if !project.file_type()?.is_dir() {
+        return Ok(None);
     }
-    let name = project.file_name().into_string().ok()?;
-    Some((name, fs::read_dir(project.path()).ok()?))
+    let name = project.file_name().into_string().ok();
+    name.map(|name| fs::read_dir(project.path()).map(|entries| (name, entries)))
+        .transpose()
 }
 
 /// The session id in the file name of a transcript, `<id>.jsonl`; `None` for any other

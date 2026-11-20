@@ -259,7 +259,7 @@ fn unreadable_files_and_folders_are_skipped() {
     let stats = refresh(&mut index, &dir);
     chmod(&locked_dir, 0o755);
     assert_eq!(stats.added, 1);
-    assert_eq!(stats.skipped, 1);
+    assert_eq!(stats.skipped, 2, "the locked file and the locked folder");
     assert_eq!(ids(&index), [ID_B]);
 
     // A cached file that grew, or changed otherwise, and became unreadable is skipped too.
@@ -278,6 +278,28 @@ fn unreadable_files_and_folders_are_skipped() {
     chmod(&locked, 0o644);
     assert_eq!(stats.skipped, 1);
     assert_eq!(ids(&index), [ID_B, ID_C]);
+}
+
+#[test]
+fn a_project_folder_that_cannot_be_listed_counts_as_skipped() {
+    let dir = Scratch::new();
+    dir.put(PROJECT, &file(ID_A), BASIC);
+    dir.put("-home-dev-acme-web", &file(ID_B), RENAMED);
+    dir.put("", "notes.txt", "not a project folder");
+    let locked = dir.projects().join("-home-dev-acme-web");
+    let mut index = Index::default();
+    assert_eq!(
+        refresh(&mut index, &dir).skipped,
+        0,
+        "a stray file is ignored"
+    );
+    assert_eq!(index.sessions().len(), 2);
+
+    chmod(&locked, 0o000);
+    let stats = refresh(&mut index, &dir);
+    chmod(&locked, 0o755);
+    assert_eq!((stats.unchanged, stats.removed, stats.skipped), (1, 1, 1));
+    assert_eq!(ids(&index), [ID_A]);
 }
 
 #[test]

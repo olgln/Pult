@@ -7,9 +7,11 @@
 //! the index, what it held before) and the reason is logged. The only file a snapshot ever
 //! writes is the index cache, and only when the refresh changed something; Claude Code's
 //! folders are only read. Pult's own hook files are written only by
-//! [`Snapshotter::mark_seen`] and [`Snapshotter::cleanup`], its labels file only by
-//! [`Snapshotter::rename`] and [`Snapshotter::set_archived`] (all in `edit`).
+//! [`Snapshotter::mark_seen`] (in `edit`) and [`Snapshotter::cleanup`] (in `cleanup`), its
+//! labels file only by [`Snapshotter::rename`] and [`Snapshotter::set_archived`] (in
+//! `edit`) and by [`Snapshotter::cleanup`], which drops the labels of gone conversations.
 
+mod cleanup;
 mod edit;
 
 use std::fs;
@@ -124,27 +126,6 @@ impl Snapshotter {
             labels: &labels,
             now_ms,
         })
-    }
-
-    /// Removes old hook records ([`store::cleanup`]) and forgets the seen times of
-    /// conversations that have no record left. Returns how many record files were removed;
-    /// a seen file that cannot be saved is logged.
-    pub fn cleanup(&self, now_ms: u64) -> usize {
-        let removed = store::cleanup(&self.paths.state_dir, now_ms);
-        let ids: Vec<String> = store::read_dir(&self.paths.state_dir)
-            .into_iter()
-            .map(|state| state.session_id)
-            .collect();
-        let mut seen = Seen::load(&self.paths.seen_file);
-        if seen.retain(|id| ids.iter().any(|kept| kept == id))
-            && let Err(err) = seen.save(&self.paths.seen_file)
-        {
-            log(format!(
-                "cannot save the seen file {}: {err}",
-                self.paths.seen_file.display()
-            ));
-        }
-        removed
     }
 
     /// Rescans the history folder and saves the cache when the index changed.

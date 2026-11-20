@@ -73,7 +73,9 @@ crates/core/        pult-core: all session logic, no Tauri and no UI. Dependenci
                     archived, job; spare background workers and bare continuations
                     get no row
     snapshot/       one call that reads every source and returns the list; edit.rs holds
-                    what the user changes from the list (seen, rename, archive)
+                    what the user changes from the list (seen, rename, archive),
+                    cleanup.rs the housekeeping (old hook records, seen times and labels
+                    of conversations that are gone)
     pick/           the order of the CLI picker: this folder first, running before stopped
   src/launch/       the "never a second copy" rule: the pure decision what a click does
                     (attach, elsewhere, start, unknown), argument vectors, finding `claude`,

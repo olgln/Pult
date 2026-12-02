@@ -201,7 +201,7 @@ fn url_helper_rejects_remote_urls() {
 }
 
 #[test]
-fn window_matches_the_spec() {
+fn window_size_and_title_bar_are_fixed() {
     let conf = config();
     assert_eq!(conf["productName"], "Pult");
     assert_eq!(conf["identifier"], "app.pult.desktop");

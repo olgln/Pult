@@ -2,7 +2,7 @@
 //! the event's JSON on stdin. It updates the conversation's status record in
 //! `<home>/.pult/state`. On a `SessionStart` whose conversation already runs in another
 //! live `claude` process it also prints one line, `{"systemMessage": "<warning>"}`, which
-//! Claude Code shows to the user (PLAN §5.4); for every other event it prints nothing. It
+//! Claude Code shows to the user; for every other event it prints nothing. It
 //! runs nothing but `ps` lookups and always exits 0, so it can never disturb a session.
 
 use std::io::{Read, Write};

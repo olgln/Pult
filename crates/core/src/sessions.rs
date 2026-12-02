@@ -1,8 +1,8 @@
 //! The session list: what one row says (`model`), how rows are merged from the history
-//! index, the process registry, tmux and the hook records ([`resolve()`], pure), and the
-//! call that reads those sources and merges them ([`Snapshotter`]), the titles and archive
-//! the user keeps in Pult ([`Labels`]), and the order the CLI's picker shows the rows in
-//! ([`pick_order()`], pure).
+//! index, the process registry, tmux, the hook records, the background jobs, the seen
+//! turns and the user's labels ([`resolve()`], pure), the call that reads those sources and
+//! merges them ([`Snapshotter`]), the titles and archive the user keeps in Pult
+//! ([`Labels`]), and the order the CLI's picker shows the rows in ([`pick_order()`], pure).
 
 mod labels;
 mod model;

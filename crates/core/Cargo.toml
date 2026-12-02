@@ -11,7 +11,8 @@ publish.workspace = true
 name = "pult_core"
 
 [features]
-# Test helpers (a private tmux server) for the app's tests; never enabled in builds.
+# Test helpers (`pult_core::testing`: private tmux servers, temp homes, stand-in programs)
+# for the tests of the app and the CLI; never enabled in builds.
 testing = []
 
 [dependencies]

@@ -1,0 +1,83 @@
+//! Pult's own preferences, set in the app's settings dialog.
+//!
+//! These are not Claude Code's settings (`~/.claude/settings.json`, see
+//! [`crate::hooks::settings`]): they belong to Pult alone and live in one small file,
+//! `<home>/.pult/prefs.json`, written by the app only. Reading is lenient field by field,
+//! so a hand-edited or older file never loses the values that are still good.
+
+use crate::atomic::{read_json_or_default, write_private};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use std::io;
+use std::path::{Path, PathBuf};
+
+/// How the terminal draws its text.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Renderer {
+    /// On the GPU (`"webgl"`), the fast default.
+    #[default]
+    Webgl,
+    /// With plain page elements (`"dom"`), for machines where WebGL misbehaves.
+    Dom,
+}
+
+/// Every preference Pult has; JSON keys are camelCase.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Prefs {
+    /// Option acts as Meta in the terminal.
+    pub option_is_meta: bool,
+    /// How the terminal draws its text.
+    pub renderer: Renderer,
+    /// A macOS notification when a session needs the user.
+    pub notifications: bool,
+}
+
+impl Default for Prefs {
+    fn default() -> Self {
+        Prefs {
+            option_is_meta: true,
+            renderer: Renderer::Webgl,
+            notifications: true,
+        }
+    }
+}
+
+impl Prefs {
+    /// Reads the file leniently: a missing or invalid file gives the defaults, a missing or
+    /// wrong-typed field gives that field's default and unknown fields (such as the retired
+    /// `historyPerProject`) are ignored.
+    pub fn load(path: &Path) -> Prefs {
+        let map: Map<String, Value> = read_json_or_default(path);
+        let base = Prefs::default();
+        Prefs {
+            option_is_meta: bool_field(&map, "optionIsMeta").unwrap_or(base.option_is_meta),
+            renderer: map
+                .get("renderer")
+                .and_then(|v| Renderer::deserialize(v).ok())
+                .unwrap_or(base.renderer),
+            notifications: bool_field(&map, "notifications").unwrap_or(base.notifications),
+        }
+    }
+
+    /// Writes the preferences to `path` as pretty JSON, atomically and readable by the user
+    /// only.
+    pub fn save(&self, path: &Path) -> io::Result<()> {
+        let json = serde_json::to_string_pretty(self).expect("plain fields serialize");
+        write_private(path, json)
+    }
+}
+
+/// Where the preferences live: `<home>/.pult/prefs.json`.
+pub fn prefs_file(home: &Path) -> PathBuf {
+    home.join(".pult").join("prefs.json")
+}
+
+/// The field `key` when it is a boolean.
+fn bool_field(map: &Map<String, Value>, key: &str) -> Option<bool> {
+    map.get(key).and_then(Value::as_bool)
+}
+
+#[cfg(test)]
+mod tests;

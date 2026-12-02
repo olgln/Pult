@@ -1,0 +1,12 @@
+{
+  "pid": 4243,
+  "sessionId": "00000000-0000-4000-8000-000000004243",
+  "cwd": "/tmp/example-job",
+  "procStart": "Thu Nov  2 07:05:09 2023",
+  "kind": "bg",
+  "name": "nightly-job",
+  "jobId": "a1b2c3d4",
+  "status": "busy",
+  "updatedAt": 1700000600000,
+  "statusUpdatedAt": 1700000600000
+}

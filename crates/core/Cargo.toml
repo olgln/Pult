@@ -1,0 +1,23 @@
+[package]
+name = "pult-core"
+description = "Session logic shared by the Pult app and the pult CLI"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lib]
+name = "pult_core"
+
+[features]
+# Test helpers (`pult_core::testing`: private tmux servers, temp homes, stand-in programs)
+# for the tests of the app and the CLI; never enabled in builds.
+testing = []
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

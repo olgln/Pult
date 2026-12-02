@@ -1,0 +1,92 @@
+/* Global base styles: box model, full-window body, default type, focus ring, resets for buttons, inputs and lists, shared utility classes. */
+:root {
+  color-scheme: dark;
+  font: var(--text-md) / var(--leading) var(--font-ui);
+  color: var(--color-text);
+  background: var(--color-graphite);
+  -webkit-font-smoothing: antialiased;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+body {
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+/* Text fields are the only selectable text outside the terminal. */
+input {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+input::placeholder {
+  color: var(--color-muted);
+}
+
+button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: inherit;
+  cursor: default;
+}
+
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+  font: inherit;
+}
+
+:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 1px;
+}
+
+/* Times and counts line up in columns; titles keep proportional figures. */
+.numeric {
+  font-variant-numeric: tabular-nums;
+}
+
+/* One line, cut with an ellipsis. */
+.ellipsis {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

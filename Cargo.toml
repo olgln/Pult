@@ -1,0 +1,19 @@
+[workspace]
+resolver = "3"
+members = ["crates/core", "crates/cli", "src-tauri"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+authors = ["Pult contributors"]
+publish = false
+
+[workspace.dependencies]
+pult-core = { path = "crates/core" }
+serde = { version = "=1.0.229", features = ["derive"] }
+# `preserve_order`: a rewritten settings file keeps its keys in the order they had.
+serde_json = { version = "=1.0.154", features = ["preserve_order"] }
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }

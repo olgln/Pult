@@ -1,0 +1,30 @@
+[package]
+name = "pult-app"
+description = "Pult desktop app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[build-dependencies]
+tauri-build = { version = "=2.7.4", features = [] }
+
+[dependencies]
+pult-core.workspace = true
+# Already in the tree (pult-core, tauri): for the JSON shape of command answers.
+serde.workspace = true
+tauri = { version = "=2.12.5", features = [] }
+tauri-plugin-notification = "=2.8.0"
+tauri-plugin-dialog = "=2.8.4"
+portable-pty = "=0.9.0"
+notify = "=8.2.2"
+
+[dev-dependencies]
+serde_json.workspace = true
+# Same crates as above, with test-only features: a private tmux server, Tauri's mock runtime.
+pult-core = { workspace = true, features = ["testing"] }
+tauri = { version = "=2.12.5", features = ["test"] }
+
+[lints]
+workspace = true

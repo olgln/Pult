@@ -1,0 +1,1 @@
+{"session_id": "00000000-0000-4000-8000-00000000c0de", "transcript_path": "/work/demo/.transcripts/demo.jsonl", "cwd": "/work/demo", "hook_event_name": "PermissionRequest", "tool_name": "WebFetch", "tool_input": {"url": "https://example.com/docs/page?token=SECRET-TOKEN#part", "prompt": "SECRET-PROMPT summarize"}, "permission_suggestions": []}

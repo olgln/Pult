@@ -1,0 +1,1 @@
+{"session_id": "00000000-0000-4000-8000-00000000c0de", "transcript_path": "/work/demo/.transcripts/demo.jsonl", "cwd": "/work/demo", "hook_event_name": "PostToolUseFailure", "tool_name": "Bash", "tool_input": {"command": "false"}, "error": "Command exited with non-zero status code 1", "is_interrupt": false}

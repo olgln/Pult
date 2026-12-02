@@ -6,7 +6,7 @@
 //! match `pult-dev` by prefix.
 //!
 //! Pult owns a session only when its name has the [`OWNED_PREFIX`] **and** it carries the
-//! [`OWNED_OPTION`] (PLAN §5.1). Owned sessions get `status off` and `window-size latest`;
+//! [`OWNED_OPTION`]. Owned sessions get `status off` and `window-size latest`;
 //! the user's `~/.tmux.conf` is never edited.
 //!
 //! `name` checks session names; `client` holds the handle, its errors and [`locate`];

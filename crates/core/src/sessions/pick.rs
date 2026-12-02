@@ -1,4 +1,4 @@
-//! The order the CLI's picker shows sessions in (PLAN §5.5). The picker draws "New session
+//! The order the CLI's picker shows sessions in. The picker draws "New session
 //! here" first, then [`PickOrder::here`], then [`PickOrder::others`].
 //!
 //! - Archived rows are in neither list: the picker never shows them.

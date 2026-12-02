@@ -1,4 +1,4 @@
-//! The session picker behind `pult pick` (PLAN §5.5): "New session here" first, then the
+//! The session picker behind `pult pick`: "New session here" first, then the
 //! sessions of the current folder, then the rest; arrows move, typing filters, Enter opens.
 //!
 //! Everything here works over plain `Read`/`Write`, so it is all unit-tested:

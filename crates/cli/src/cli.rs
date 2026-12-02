@@ -68,7 +68,7 @@ impl fmt::Display for ArgError {
 /// Parses the arguments that follow the program name.
 pub fn parse_args(args: &[String]) -> Result<Command, ArgError> {
     match args {
-        // `pult` alone opens the picker (PLAN §5.5).
+        // `pult` alone opens the picker.
         [] => Ok(Command::Pick),
         [first, rest @ ..] if first == "list" => Ok(Command::List {
             json: optional_flag(rest, "--json")?,

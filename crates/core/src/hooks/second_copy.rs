@@ -1,5 +1,4 @@
-//! The warning `pult hook` gives when a conversation starts in a second `claude` process
-//! (PLAN §5.4).
+//! The warning `pult hook` gives when a conversation starts in a second `claude` process.
 //!
 //! On `SessionStart`, Claude Code's registry is searched for another live process running
 //! the same conversation. The hook's own `claude` is excluded by its parent chain: the hook

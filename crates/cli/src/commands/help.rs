@@ -36,9 +36,10 @@ fn help_text() -> String {
          hooks uninstall    Show the change that removes them; --yes applies it\n  \
          hook               Used by Claude Code hooks; not for manual use\n\
          \n\
-         Picker keys: arrows, PgUp/PgDn, Home/End move; type to filter; Enter opens;\n\
-         Esc clears the filter, then quits; Ctrl-C quits. Inside tmux, pult switches the\n\
-         current client to the session instead of nesting tmux.\n\
+         Picker keys: arrows, Ctrl-P/Ctrl-N, PgUp/PgDn, Home/End move; type to filter,\n\
+         Backspace deletes; Enter opens; Esc clears the filter, then quits; Ctrl-C quits.\n\
+         Inside tmux, pult switches the current client to the session instead of nesting\n\
+         tmux.\n\
          \n\
          Options:\n  \
          -h, --help         Print this help\n  \

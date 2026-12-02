@@ -20,7 +20,8 @@ fn help_lists_the_commands_and_options() {
     assert!(out.contains("Usage: pult [pick]\n"));
     assert!(out.contains("pick               Choose a session"));
     assert!(out.contains("\n       pult hook\n"));
-    assert!(out.contains("Picker keys: arrows"));
+    assert!(out.contains("Picker keys: arrows, Ctrl-P/Ctrl-N, PgUp/PgDn, Home/End move;"));
+    assert!(out.contains("Backspace deletes;"));
     assert!(out.contains("Esc clears the filter, then quits; Ctrl-C quits."));
     assert!(out.contains("pult list [--json]"));
     assert!(out.contains("list --json"));

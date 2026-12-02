@@ -3,17 +3,18 @@
 A control panel for Claude Code sessions on macOS.
 
 One window that lists every Claude Code session on the machine, grouped by project, with a
-live status for each — working, needs you, done, error, not running — and a real terminal
-for the selected one. Sessions live in tmux, so they keep running when the window is
-closed, and the same session can be attached from any other terminal.
+live status for each — working, needs you, done, idle, error, not running — and a real
+terminal for the selected one. Sessions live in tmux, so they keep running when the window
+is closed, and the same session can be attached from any other terminal.
 
 **Status:** early development. Working so far: the window in its final design, a live
 session list, a real terminal for the selected session, opening, resuming and starting
 sessions with a guard against a second copy, statuses from Claude Code hooks (needs you,
 done, error, what a session is doing), notifications, a warning when a conversation is
 started a second time, "Open in VS Code", keyboard shortcuts, renaming and archiving
-sessions, a settings dialog, and the `pult` command (list, attach, new and a picker). Not
-yet: a packaged app.
+sessions, removing stopped background sessions, a settings dialog, the `pult` command
+(list, attach, new and a picker), and an app bundle built and installed by
+`scripts/bundle.sh`.
 
 ## Principles
 
@@ -21,7 +22,9 @@ yet: a packaged app.
   reads credentials or tokens, never calls the Anthropic API and does not use the Agent SDK.
 - No network: no telemetry, no auto-updates, no remote fonts or scripts.
 - Never a second process for a session that is already running.
-- Sessions that Pult did not start can be viewed and attached, never managed.
+- Sessions that Pult did not start can be viewed and attached; Pult never stops, kills or
+  restarts them. The one change it makes is, on request, Claude Code's own `claude rm` on
+  a stopped background session (see Remove under Window).
 
 ## Stack
 
@@ -31,8 +34,8 @@ Tauri 2, Rust, Svelte 5, xterm.js, tmux.
 
 ```
 crates/core/        pult-core: all session logic, no Tauri and no UI. Dependencies point one
-                    way: launch -> sessions -> hooks, history, processes, jobs, tmux -> time,
-                    log
+                    way: launch -> sessions -> hooks, history, processes, jobs, tmux, prefs
+                    -> atomic, safe_id, text, time, log, login_env
   src/time.rs       the clock in milliseconds, calendar arithmetic, and the one place that
                     parses dates and times
   src/log.rs        log lines with a local timestamp; the local time zone's offset
@@ -63,7 +66,7 @@ crates/core/        pult-core: all session logic, no Tauri and no UI. Dependenci
                     one job per conversation
   src/tmux/         tmux through argument vectors: session names, the client handle,
                     listing, creating owned sessions, the attach command
-  src/prefs.rs      Pult's own preferences (`prefs.json`): lenient reading, limits, saving
+  src/prefs.rs      Pult's own preferences (`prefs.json`): lenient reading, saving
   src/sessions/     the session list
     model/          Session, Status, Place and the other values sent to the UI
     labels.rs       titles given in Pult and the archive (`sessions.json`): lenient
@@ -101,20 +104,34 @@ crates/cli/         the `pult` command, a thin layer over pult-core
                     text, the loop, and the screens (plain streams in tests, the real
                     terminal driven by `stty`)
   src/output.rs     text formatting of a session row
+  src/test_support/ helpers for the crate's unit tests: fake home and context, a command
+                    line run with its output captured, a folder snapshot, stand-ins for
+                    tmux and `stty`
+crates/cli/tests/   the real `pult` binary run end to end (binary.rs, picker.rs)
 src-tauri/          the desktop app: window, plugins, and commands that call pult-core
+  tauri.conf.json   the window, the CSP and the bundle (identifier `app.pult.desktop`)
+  capabilities/     default.json: what the window may call (title bar drag and zoom,
+                    notifications, the folder picker)
+  build.rs          generates the Tauri context (config, capabilities, icons) at build time
   src/main.rs       window bootstrap and the exit handler
   src/app.rs        the shared state built from the environment
   src/editor.rs     "Open in VS Code": the folder in VS Code, the attach command on the
                     clipboard
   src/commands/     the IPC surface, thin: app, sessions (including `session_rename`,
-                    `session_archive` and `session_remove`), prefs (`prefs_get`, `prefs_set`), terminal
+                    `session_archive` and `session_remove`), prefs (`prefs_get`,
+                    `prefs_set`), terminal, editor (`open_in_editor`)
   src/sessions/     the live list for the window: the feed (sends only when the list
                     changed), opening through the launcher, and the file watcher
                     (path filter, debounce, watched folders)
   src/terminal/     PTYs: spawn, coalesced output, queued input, resize, close; the table
                     of open terminals; the `tmux attach` command; link checking
+  src/test_support/ helpers shared by the app's tests: temp home with fixtures, recorders
+                    for PTY output, terminal channels and session lists
   tests/config.rs   guards on tauri.conf.json and the capabilities (CSP, no updater)
-src-tauri/icons/    app icons, generated from icon-source.svg with `tauri icon` (macOS sizes kept)
+src-tauri/icons/    app icons, generated from icon-source.svg with `tauri icon` (macOS sizes
+                    kept)
+ui/index.html       the page the window loads: one `#app` element and the entry script
+ui/src/main.ts      the entry point: global styles, then App mounted into `#app`
 ui/src/App.svelte   the window shell: wires the workspace, the clock, the version and the
                     window shortcuts into the sidebar, the main pane and the dialogs
 ui/src/lib/         UI logic and types, unit-tested; dependencies point one way:
@@ -129,7 +146,7 @@ ui/src/lib/         UI logic and types, unit-tested; dependencies point one way:
   sessions/         the session domain; workspace.svelte.ts wires the list, the opener, the
                     dialogs, the shortcuts, seen turns and notifications together
     model/          the Session type, status, run state, tags and place notes, lamps,
-                    the subagent counter text
+                    the subagent counter text, the background job's line (job.ts)
     list/           the live list state, selection, grouping, search, current vs history,
                     which titles need a second line, which finished turn to mark as seen,
                     who newly waits for the user, the folded project folders kept across
@@ -178,10 +195,13 @@ covered by tests, and `scripts/check.sh` runs them all.
 
 Without hooks Pult knows only "working" and "idle". The exact statuses come from Claude
 Code hooks: a small handler, `pult hook`, is registered for twelve hook events and keeps
-one short record per conversation in `~/.pult/state/`. It stores the event, the status, the
-tool name and a short detail (the start of a command, a file path) — never prompts,
-messages, file contents or tool results. It uses no network and always exits 0; every
-entry except `SessionStart` runs asynchronously, so it cannot slow a session down.
+one short record per conversation in `~/.pult/state/`. It stores the last event, the status
+and when it changed, the tool name and a short detail (the start of a command, a file
+path), the working folder, the handler's parent pid (informational, never used to kill
+anything), the tmux pane, the error type and text of a failed turn (at most 200
+characters), the number of running subagents and whether the session ended — never
+prompts, messages, file contents or tool results. It uses no network and always exits 0;
+every entry except `SessionStart` runs asynchronously, so it cannot slow a session down.
 A session whose turn has ended stays "working" while a subagent it started still runs;
 it shows "done" once the last one stops. Subagents that moved on with a conversation
 continued in a background session no longer count for the old one.
@@ -216,7 +236,15 @@ pult attach <n|id>            open a session here: a Pult session number (3 for 
 pult new [-- <claude flags>]  start a new conversation in this folder; the flags go to claude
 pult hook                     the handler Claude Code's hooks run; not for manual use
 pult hooks status|install|uninstall [--yes]   see Hooks
+pult -h | --help              the usage
+pult -V | --version           the version
 ```
+
+An id prefix needs at least 4 characters and must match exactly one session; a word made
+only of digits is always read as a session number, so a prefix of digits alone is not
+accepted. `pult new` refuses the flags that would resume or name an existing conversation
+(`--resume`, `--continue`, `--session-id`, `-r`, `-c`, also as `--flag=value` or inside a
+cluster of short flags); `pult attach` is the way to an existing one.
 
 Opening goes through the same launcher as the app: a running session is attached to, a
 stopped one is resumed in a new tmux session, and a session that runs in a plain terminal
@@ -263,10 +291,11 @@ Pult never edits the tmux configuration and never binds keys by itself.
   selected session or "Archived" brings it back. Each project is a folder: a click on its
   heading folds it to just the heading and opens it again, and the folded ones are
   remembered across restarts; while searching every folder is open. The selected session
-  stays shown either way; the search finds every match, history included. Claude Code's spare background workers
-  (kept warm for the next background job, with no job state and no history yet) are not
-  listed; one shows up once a background job takes it. Nor is a background session a
-  conversation was continued in, until it has a conversation of its own.
+  stays shown either way; the search finds every match, history included. Claude Code's
+  spare background workers (kept warm for the next background job, with no job state and
+  no history yet) are not listed; one shows up once a background job takes it. Nor is a
+  background session a conversation was continued in, until it has a conversation of its
+  own.
 - Sessions with the same title in one project get a second line (the generated title or the
   first prompt) that tells them apart.
 - Archive / Unarchive: the button on a row (shown on hover or keyboard focus) or in the
@@ -293,13 +322,15 @@ folder only.
 ## Terminal
 
 The main pane runs `tmux attach` in a PTY and shows it with xterm.js (WebGL renderer, DOM
-renderer as the fallback or when chosen in Settings). Output reaches the window as raw bytes over a Tauri channel.
-Closing the window or the app only detaches the tmux client; the session keeps running.
+renderer as the fallback or when chosen in Settings). Output reaches the window as raw
+bytes over a Tauri channel. Closing the window or the app only detaches the tmux client;
+the session keeps running.
 
 - Keys: Shift+Enter sends a new line to Claude Code (ESC + CR); Option works as Meta by
   default, so Option combinations reach Claude Code and tmux (and Option no longer types
   special characters in the terminal; Settings turns this off); ⌘← / ⌘→ / ⌘⌫ go to line
-  start / end and delete to line start; other ⌘ keys belong to the app and the menu.
+  start / end and delete to line start; ⌘A selects all of the terminal in xterm.js; other
+  ⌘ keys belong to the app and the menu.
 - Mouse: tmux has the mouse. A plain drag selects in tmux (or in Claude Code) as in any
   terminal; Option-drag selects in xterm.js instead, and ⌘C copies that selection. ⌘V
   pastes as bracketed paste.
@@ -309,7 +340,9 @@ Closing the window or the app only detaches the tmux client; the session keeps r
 
 ## Files Pult writes
 
-Everything lives in `~/.pult/`; Claude Code's own files are only read.
+Everything lives in `~/.pult/`; Claude Code's own files are only read. The one exception is
+which project folders are folded in the sidebar: the window keeps that in its webview's
+`localStorage`.
 
 ```
 cache/index.json   the history index cache
@@ -325,9 +358,16 @@ entries in `~/.claude/settings.json`, after a backup beside it.
 
 ## Development
 
-Prerequisites: macOS, tmux, Xcode Command Line Tools, Rust via rustup (the toolchain is pinned in
-`rust-toolchain.toml`), Node.js with npm, and for coverage
-`cargo install --locked cargo-llvm-cov@0.9.1`.
+Prerequisites:
+
+- macOS, tmux and the Xcode Command Line Tools.
+- Claude Code (`claude`), installed and logged in. Pult looks for it on `PATH`, then in
+  `~/.local/bin/`, `~/.claude/local/`, `/opt/homebrew/bin/` and `/usr/local/bin/`.
+- Rust via rustup (the toolchain is pinned in `rust-toolchain.toml`).
+- Node.js 22.22.2+ (22.x), 24.15+ (24.x) or 26+, the narrowest `engines` range among the UI
+  dependencies, and a recent npm that knows `min-release-age` in `.npmrc` (an older one
+  ignores that setting).
+- For coverage: `cargo install --locked cargo-llvm-cov@0.9.1`.
 
 ```sh
 npm ci                     # install UI dependencies (install scripts are disabled in .npmrc)
@@ -344,17 +384,44 @@ scripts/bundle.sh          # build Pult.app and install it into /Applications
 ### Build the app
 
 `scripts/bundle.sh` builds `target/release/bundle/macos/Pult.app`, checks its signature and
-replaces `/Applications/Pult.app`; `--no-install` stops after the check. It refuses to install
-while Pult is running, so quit Pult first.
+replaces `/Applications/Pult.app`; `--no-install` stops after the check, and `--help` lists
+the options. It refuses to install while Pult is running, so quit Pult first.
 
-- The app is ad-hoc signed (as `app.pult.desktop`), not signed or notarized by Apple. If macOS
-  refuses to open it the first time, right-click it in Finder and choose Open.
+- The app is ad-hoc signed (as `app.pult.desktop`), not signed or notarized by Apple. If
+  macOS refuses to open it the first time, right-click it in Finder and choose Open.
 - Started from Finder or the Dock, such apps get a minimal `PATH` and no `LANG`. Pult then
   asks your login shell for both (once, with a 3 s limit; a UTF-8 `LANG` is used if it has
   none), so a tmux server it starts and every `claude` in it see your usual tools. tmux and
   `claude` are also looked for in the usual install folders.
-- There is no updater: to update, pull and run `scripts/bundle.sh` again.
+- There is no updater: to update, pull, run `scripts/bundle.sh` again, rebuild the command
+  line (below) and run `pult hooks install --yes` once more, which refreshes the hook
+  handler at `~/.pult/bin/pult`.
+
+### Install the command line
+
+```sh
+cargo build --release -p pult-cli   # builds target/release/pult
+```
+
+Put `target/release/pult` on your `PATH`: copy it, or link it, into a folder that is on
+`PATH`. Then `pult hooks install` shows the change to `~/.claude/settings.json` and writes
+nothing; `pult hooks install --yes` makes it. That step also copies the running `pult` to
+`~/.pult/bin/pult`, which is the program the hooks call, so the hooks keep working even if
+the build folder is cleaned.
+
+### Uninstall
+
+1. `pult hooks uninstall --yes` removes Pult's entries from `~/.claude/settings.json`
+   (after a backup beside it, `settings.json.pult-backup-<time>`). It leaves the handler
+   binary `~/.pult/bin/pult` in place.
+2. Quit Pult and delete `/Applications/Pult.app`, the folder `~/.pult/` and the `pult` you
+   put on `PATH`.
+3. Delete the app's webview data, `~/Library/WebKit/app.pult.desktop`, and, if present,
+   `~/Library/Caches/app.pult.desktop` (and `pult-app` in both folders, left by a
+   development run such as `npm run tauri dev`).
+4. The settings backups Pult made can go once you no longer need them.
 
 ## Licence
 
-MIT — see `LICENSE`.
+MIT — see `LICENSE`. The bundled fonts, Onest and JetBrains Mono, are under the SIL Open
+Font License 1.1 (the licence texts are in `ui/public/fonts/`).
